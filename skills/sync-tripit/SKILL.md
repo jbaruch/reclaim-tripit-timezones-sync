@@ -102,4 +102,4 @@ without sending a message.
 
 ## Environment variables
 
-Mandatory: `TRIPIT_ICAL_URL`, `RECLAIM_API_TOKEN`. Optional: `HOME_TZ` (IANA home timezone, e.g. `America/Chicago`, to drop redundant home-timezone overrides; defaults to Reclaim's account timezone when readable), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (all three for OOO blocks), `TRIPIT_IGNORE_TRIPS`, `TRIPIT_IGNORE_KEYWORDS`, `OOO_RETRY_DELAY_MS`. Telegram and SNS variables are not needed — the agent handles reporting. For setup, use `Skill(skill: "onboard-tripit-reclaim")`.
+Mandatory: `TRIPIT_ICAL_URL`, `RECLAIM_API_TOKEN`. Optional: `HOME_TZ` (IANA home timezone, e.g. `America/Chicago`, to drop redundant home-timezone overrides; defaults to Reclaim's account timezone when readable), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (all three for OOO blocks), `OOO_GOOGLE_CALENDAR_ID`, `TRIPIT_IGNORE_TRIPS`, `TRIPIT_IGNORE_KEYWORDS`, `OOO_RETRY_DELAY_MS`. Telegram and SNS variables are not needed — the agent handles reporting. For setup, use `Skill(skill: "onboard-tripit-reclaim")`.

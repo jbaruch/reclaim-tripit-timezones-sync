@@ -17,6 +17,7 @@ const hidden = [
   'GOOGLE_REFRESH_TOKEN',
   'ONECLI_URL',
   'ENABLE_OOO',
+  'OOO_GOOGLE_CALENDAR_ID',
   'HOME_TZ',
   'TRIPIT_IGNORE_TRIPS',
   'TRIPIT_IGNORE_KEYWORDS'
@@ -66,6 +67,15 @@ describe('private onboarding outcomes', () => {
     assert.equal(fs.statSync(target).mode & 0o777, 0o600);
     assert.equal(run('configure', target, install).status, 0);
     assert.equal(parseEnv(fs.readFileSync(target, 'utf8')).RECLAIM_API_TOKEN, 'fixture-private-value');
+  });
+  it('preserves the requested dedicated OOO calendar', () => {
+    input('OOO_GOOGLE_CALENDAR_ID=dedicated-calendar@group.calendar.google.com\n');
+    const result = run('configure', source, install);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      parseEnv(fs.readFileSync(path.join(install, '.env'), 'utf8')).OOO_GOOGLE_CALENDAR_ID,
+      'dedicated-calendar@group.calendar.google.com'
+    );
   });
   it('reports missing names without replacing a previous configuration', () => {
     fs.mkdirSync(install);
