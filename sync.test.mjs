@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -705,6 +705,83 @@ describe('CLI orchestration outcomes', () => {
     });
   });
 
+  it('preserves same-title trip intervals and migrates only exact primary copies', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const order = [];
+    const remove = t.mock.fn(async (_gcal, calendarId, eventId) => {
+      order.push(`delete:${calendarId}:${eventId}`);
+    });
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () =>
+          tripFeed([
+            { summary: 'Conference', start: '2024-01-10', end: '2024-01-12' },
+            { summary: 'Conference', start: '2024-02-10', end: '2024-02-12' }
+          ]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: async (_gcal, calendarId) =>
+          calendarId === 'dedicated@example.invalid'
+            ? [
+                {
+                  id: 'dedicated-january',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                }
+              ]
+            : [
+                {
+                  id: 'primary-january',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                },
+                {
+                  id: 'primary-february',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-02-10',
+                  endDate: '2024-02-12'
+                },
+                {
+                  id: 'primary-unmatched',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-03-10',
+                  endDate: '2024-03-12'
+                }
+              ],
+        createOooEvent: async (_gcal, calendarId, event) => {
+          order.push(`create:${calendarId}:${event.startDate}`);
+          return 'dedicated-february';
+        },
+        deleteOooEvent: remove,
+        listReclaimEvents: async () => [
+          { eventId: 'dedicated-january', title: '[TripIt OOO] Conference', priority: 'P2' },
+          { eventId: 'dedicated-february', title: '[TripIt OOO] Conference', priority: 'P2' }
+        ],
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(order, [
+      'create:dedicated@example.invalid:2024-02-10',
+      'delete:primary@example.invalid:primary-january',
+      'delete:primary@example.invalid:primary-february'
+    ]);
+    assert.deepEqual(
+      remove.mock.calls.map((call) => call.arguments[2]),
+      ['primary-january', 'primary-february']
+    );
+    assert.deepEqual(f.read().ooo.createdNames, ['Conference']);
+  });
+
   it('does not delete dedicated or primary events when dedicated creation fails', async (t) => {
     const f = fixture(t);
     process.env.GOOGLE_CLIENT_ID = 'fixture-client';
@@ -783,5 +860,16 @@ describe('CLI orchestration outcomes', () => {
       createdNames: [],
       deletedNames: []
     });
+  });
+});
+
+describe('Docker scheduled execution', () => {
+  it('keeps the dedicated OOO calendar configured for cron runs', () => {
+    const entrypoint = readFileSync(fileURLToPath(new URL('entrypoint.sh', import.meta.url)), 'utf8');
+    const dockerfile = readFileSync(fileURLToPath(new URL('Dockerfile', import.meta.url)), 'utf8');
+
+    assert.match(entrypoint, /OOO_GOOGLE_CALENDAR_ID="\$OOO_GOOGLE_CALENDAR_ID"/);
+    assert.match(dockerfile, /^ENV OOO_GOOGLE_CALENDAR_ID=""$/m);
+    assert.equal(spawnSync('sh', ['-n', fileURLToPath(new URL('entrypoint.sh', import.meta.url))]).status, 0);
   });
 });

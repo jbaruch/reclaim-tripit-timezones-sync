@@ -439,33 +439,30 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     console.log(`  Existing OOO events: ${existingOoo.length}`);
     const primaryOoo = dedicated ? await listOooEvents(gcal, primary.googleCalendarId, homeTz) : [];
 
-    // Build a map of desired OOO events keyed by trip summary
-    const desiredByName = new Map();
+    const identity = (name, event) => JSON.stringify([name, event.startDate, event.endDate]);
+
+    // Keep same-title trips distinct when their date ranges differ.
+    const desiredByIdentity = new Map();
     for (const trip of futureTrips) {
-      desiredByName.set(trip.summary, trip);
+      desiredByIdentity.set(identity(trip.summary, trip), [trip.summary, trip]);
     }
 
-    // Build a map of existing OOO events keyed by trip summary (strip prefix)
-    const existingByName = new Map();
+    const existingIdentities = new Set();
     for (const ev of existingOoo) {
       const name = ev.summary.replace(OOO_PREFIX, '');
-      existingByName.set(name, ev);
+      existingIdentities.add(identity(name, ev));
     }
 
     // Identify stale and missing events before mutating either calendar.
     const stale = [];
-    for (const [name, ev] of existingByName) {
-      const desired = desiredByName.get(name);
-      if (!desired || desired.startDate !== ev.startDate || desired.endDate !== ev.endDate) {
-        stale.push([name, ev]);
-      }
+    for (const ev of existingOoo) {
+      const name = ev.summary.replace(OOO_PREFIX, '');
+      if (!desiredByIdentity.has(identity(name, ev))) stale.push([name, ev]);
     }
 
     const missing = [];
-    for (const [name, trip] of desiredByName) {
-      const existing = existingByName.get(name);
-      if (existing && existing.startDate === trip.startDate && existing.endDate === trip.endDate) continue;
-      missing.push([name, trip]);
+    for (const [eventIdentity, desired] of desiredByIdentity) {
+      if (!existingIdentities.has(eventIdentity)) missing.push(desired);
     }
 
     if (dedicated) {
@@ -491,6 +488,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       for (const ev of primaryOoo) {
         const name = ev.summary.replace(OOO_PREFIX, '');
+        if (!desiredByIdentity.has(identity(name, ev))) continue;
         console.log(`  Deleting migrated primary event: ${ev.summary}`);
         await deleteOooEvent(gcal, primary.googleCalendarId, ev.id);
         stats.deleted++;
