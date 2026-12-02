@@ -18,14 +18,18 @@ def index(entries):
 
 
 def render(rows: Iterable[dict[str, str]], source: str) -> str:
-    airports = [
-        row for row in rows
-        if row["type"] != "closed" and re.fullmatch(r"[A-Z]{3}", row["iata_code"])
-    ]
+    required = ("type", "iata_code", "latitude_deg", "longitude_deg", "municipality", "scheduled_service")
     by_code = defaultdict(set)
     by_city = defaultdict(set)
-    for row in airports:
+    for row_number, row in enumerate(rows, start=1):
+        missing = [column for column in required if row.get(column) is None]
+        if missing:
+            raise ValueError(f"CSV data row {row_number} is missing required cells: {', '.join(missing)}")
+
         code = row["iata_code"]
+        if row["type"] == "closed" or not re.fullmatch(r"[A-Z]{3}", code):
+            continue
+
         by_code[code].add((float(row["latitude_deg"]), float(row["longitude_deg"])))
         city = re.sub(r"\s*\([^()]*\)$", "", row["municipality"]).strip().lower()
         if city and row["scheduled_service"] == "yes":

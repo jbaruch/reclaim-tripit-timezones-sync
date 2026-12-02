@@ -4,7 +4,7 @@ import csv
 import importlib.util
 import sys
 import unittest
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
@@ -66,3 +66,27 @@ large_airport,AAA,1,2,Bogotá,yes
             "Verify the OurAirports commit SHA, the connection, the CSV columns and write access to lib/.",
             str(failure.exception.code),
         )
+
+    def test_truncated_row_exits_with_remedy_without_writing_snapshot(self):
+        response = BytesIO(
+            b"type,iata_code,latitude_deg,longitude_deg,municipality,scheduled_service\n"
+            b"large_airport,AAA,1,2,Test City,yes\n"
+            b"large_airport\n"
+        )
+        with (
+            patch.object(sys, "argv", ["update-airport-locations.py", "0" * 40]),
+            patch.object(generator, "urlopen", return_value=response),
+            patch.object(Path, "write_text") as write_snapshot,
+            self.assertRaises(SystemExit) as failure,
+        ):
+            generator.main()
+
+        diagnostic = str(failure.exception.code)
+        self.assertIn("Could not regenerate airport-locations.json: ValueError", diagnostic)
+        self.assertIn("CSV data row 2", diagnostic)
+        self.assertIn("iata_code, latitude_deg, longitude_deg, municipality, scheduled_service", diagnostic)
+        self.assertIn(
+            "Verify the OurAirports commit SHA, the connection, the CSV columns and write access to lib/.",
+            diagnostic,
+        )
+        write_snapshot.assert_not_called()
