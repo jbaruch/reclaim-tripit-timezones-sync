@@ -3,9 +3,10 @@
     "checkJs": true,
     "strict": false,
     "types": ["node"],
-    "module": "es2022",
-    "moduleResolution": "node",
-    "target": "es2022"
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "maxNodeModuleJsDepth": 0
   },
   "exclude": ["node_modules"]
 }
