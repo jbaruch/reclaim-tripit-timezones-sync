@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { main } from './sync.mjs';
 import { ReclaimApiError } from './lib/reclaim.mjs';
 import ical from 'node-ical';
+import { tripitFeed as tripFeed } from './lib/tripit-feed.fixture.mjs';
+import { listOooEvents, createOooEvent, deleteOooEvent } from './lib/google-calendar.mjs';
 
 /** @param {import('node:test').TestContext} t */
 function fixture(t) {
@@ -38,25 +40,6 @@ function fixture(t) {
     sendNotification: failWrite()
   };
   return { output, errors, dependencies, read: () => JSON.parse(output.join('\n')) };
-}
-
-/** @param {Array<{summary: string, start: string, end: string, geo?: string}>} rows */
-function tripFeed(rows) {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0'];
-  for (const [index, trip] of rows.entries()) {
-    lines.push(
-      'BEGIN:VEVENT',
-      `UID:fixture-trip-${index}`,
-      'DTSTAMP:20240101T000000Z',
-      `SUMMARY:${trip.summary}`,
-      `DTSTART;VALUE=DATE:${trip.start.replaceAll('-', '')}`,
-      `DTEND;VALUE=DATE:${trip.end.replaceAll('-', '')}`
-    );
-    if (trip.geo) lines.push(`GEO:${trip.geo}`);
-    lines.push('END:VEVENT');
-  }
-  lines.push('END:VCALENDAR');
-  return Object.values(ical.sync.parseICS(lines.join('\r\n'))).filter((event) => event.type === 'VEVENT');
 }
 
 describe('CLI orchestration outcomes', () => {
@@ -782,7 +765,9 @@ describe('CLI orchestration outcomes', () => {
                   id: 'dedicated-january',
                   summary: '[TripIt OOO] Conference',
                   startDate: '2024-01-10',
-                  endDate: '2024-01-12'
+                  endDate: '2024-01-12',
+                  startAt: '2024-01-10T06:00:00.000Z',
+                  endAt: '2024-01-13T06:00:00.000Z'
                 }
               ]
             : [
@@ -806,7 +791,7 @@ describe('CLI orchestration outcomes', () => {
                 }
               ],
         createOooEvent: async (_gcal, calendarId, event) => {
-          order.push(`create:${calendarId}:${event.startDate}`);
+          order.push(`create:${calendarId}:${event.startAt}`);
           return 'dedicated-february';
         },
         deleteOooEvent: remove,
@@ -820,7 +805,7 @@ describe('CLI orchestration outcomes', () => {
     );
 
     assert.deepEqual(order, [
-      'create:dedicated@example.invalid:2024-02-10',
+      'create:dedicated@example.invalid:2024-02-10T06:00:00.000Z',
       'delete:primary@example.invalid:primary-january',
       'delete:primary@example.invalid:primary-february',
       'delete:primary@example.invalid:primary-unmatched'
@@ -867,7 +852,9 @@ describe('CLI orchestration outcomes', () => {
                   id: 'dedicated-january',
                   summary: '[TripIt OOO] Conference',
                   startDate: '2024-01-10',
-                  endDate: '2024-01-12'
+                  endDate: '2024-01-12',
+                  startAt: '2024-01-10T06:00:00.000Z',
+                  endAt: '2024-01-13T06:00:00.000Z'
                 }
               ]
             : [],
@@ -906,7 +893,9 @@ describe('CLI orchestration outcomes', () => {
                   id: 'dedicated-current',
                   summary: '[TripIt OOO] Conference',
                   startDate: '2024-01-10',
-                  endDate: '2024-01-12'
+                  endDate: '2024-01-12',
+                  startAt: '2024-01-10T06:00:00.000Z',
+                  endAt: '2024-01-13T06:00:00.000Z'
                 }
               ]
             : [
@@ -989,7 +978,9 @@ describe('CLI orchestration outcomes', () => {
               id: 'dedicated-current',
               summary: '[TripIt OOO] Conference',
               startDate: '2024-01-10',
-              endDate: '2024-01-12'
+              endDate: '2024-01-12',
+              startAt: '2024-01-10T06:00:00.000Z',
+              endAt: '2024-01-13T06:00:00.000Z'
             }
           ]
         : []
@@ -1058,6 +1049,276 @@ describe('CLI orchestration outcomes', () => {
       createdNames: [],
       deletedNames: []
     });
+  });
+
+  /** @type {import('./lib/tripit-feed.fixture.mjs').FixtureTrip} */
+  const londonTrip = {
+    summary: 'London',
+    start: '2026-06-10',
+    end: '2026-06-15',
+    tripId: '100',
+    flights: [
+      {
+        summary: 'AA1 ORD to LHR',
+        departs: '2026-06-10T23:00:00Z',
+        departure: '6:00 PM CDT',
+        arrival: '8:05 AM BST',
+        arrive: 'London (LHR)'
+      },
+      {
+        summary: 'BA2 LHR to ORD',
+        departs: '2026-06-15T15:00:00Z',
+        departure: '4:00 PM BST',
+        arrival: '6:30 PM CDT',
+        arrive: 'Chicago (ORD)'
+      }
+    ]
+  };
+  /** @type {import('./lib/tripit-feed.fixture.mjs').FixtureTrip} */
+  const driveTrip = { summary: 'Drive', start: '2026-06-20', end: '2026-06-21', tripId: '300' };
+
+  /**
+   * In-memory Google Calendar behind the real calendar helpers. Like Google, it lists
+   * events that end after `timeMin` and renders each time with its zone's offset.
+   * @param {Array<{id: string, calendarId: string, summary: string, start: {dateTime: string, timeZone: string}, end: {dateTime: string, timeZone: string}}>} events
+   */
+  function googleCalendar(events) {
+    const render = ({ dateTime, timeZone }) => {
+      const ms = Date.parse(dateTime);
+      const local = new Date(ms).toLocaleString('sv-SE', { timeZone }).replace(' ', 'T');
+      const offset = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+        .formatToParts(ms)
+        .find((part) => part.type === 'timeZoneName')
+        .value.replace('GMT', '');
+      return { dateTime: `${local}${offset || '+00:00'}`, timeZone };
+    };
+    let created = 0;
+    const gcal = {
+      events: {
+        list: async ({ calendarId, timeMin }) => ({
+          data: {
+            items: events
+              .filter((e) => e.calendarId === calendarId && Date.parse(e.end.dateTime) > Date.parse(timeMin))
+              .map((e) => ({ id: e.id, summary: e.summary, start: render(e.start), end: render(e.end) }))
+          }
+        }),
+        insert: async ({ calendarId, requestBody }) => {
+          const id = `created-${++created}`;
+          events.push({ id, calendarId, ...requestBody });
+          return { data: { id } };
+        },
+        delete: async ({ eventId }) => {
+          events.splice(
+            events.findIndex((e) => e.id === eventId),
+            1
+          );
+        }
+      }
+    };
+    /** @type {any} */
+    const client = gcal;
+    return {
+      listOooEvents: (_gcal, calendarId, timeZone, dedicated) => listOooEvents(client, calendarId, timeZone, dedicated),
+      createOooEvent: (_gcal, calendarId, opts) => createOooEvent(client, calendarId, opts),
+      deleteOooEvent: (_gcal, calendarId, eventId) => deleteOooEvent(client, calendarId, eventId)
+    };
+  }
+
+  function useDedicatedCalendar() {
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    process.env.OOO_RETRY_DELAY_MS = '1';
+  }
+
+  it('migrates to flight-bounded blocks once, then a rerun mutates nothing', async (t) => {
+    t.mock.timers.setTime(Date.parse('2026-06-01T00:00:00Z'));
+    useDedicatedCalendar();
+    const events = [
+      {
+        id: 'legacy-midnight',
+        calendarId: 'dedicated@example.invalid',
+        summary: '[TripIt OOO] London',
+        start: { dateTime: '2026-06-10T05:00:00Z', timeZone: 'America/Chicago' },
+        end: { dateTime: '2026-06-15T05:00:00Z', timeZone: 'America/Chicago' }
+      }
+    ];
+    const priorities = new Map();
+    const reclaimWindows = [];
+    // Reclaim still lists a deleted same-title copy; only intended blocks get P2.
+    const listReclaim = async (_client, calendarId, start, end) => {
+      reclaimWindows.push([calendarId, start, end]);
+      return [
+        { eventId: 'deleted-copy', title: '[TripIt OOO] London', priority: 'P3' },
+        ...events.map((e) => ({ eventId: e.id, title: e.summary, priority: priorities.get(e.id) || 'P3' }))
+      ];
+    };
+    // Reclaim keeps the timezone overrides the first run writes.
+    const entries = [];
+    const reclaimEntries = {
+      listEntries: async () => ({ entries: [...entries], defaultTimezone: 'America/Chicago' }),
+      clearAllEntries: async () => entries.splice(0).length,
+      createEntry: async (_client, entry) => {
+        entries.push(entry);
+      }
+    };
+    const priorityCalls = [];
+    const setPriority = async (_client, calendarId, eventId, priority) => {
+      priorityCalls.push([calendarId, eventId, priority]);
+      priorities.set(eventId, priority);
+    };
+    const run = async () => {
+      const f = fixture(t);
+      assert.equal(
+        await main(['sync', '--output=json'], {
+          ...f.dependencies,
+          ...reclaimEntries,
+          fetchIcalEvents: async () => tripFeed([londonTrip, driveTrip]),
+          getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+          getReclaimCalendarId: async () => 2,
+          ...googleCalendar(events),
+          listReclaimEvents: listReclaim,
+          setEventPriority: setPriority,
+          sendNotification: async () => {}
+        }),
+        0
+      );
+      return f.read();
+    };
+
+    const first = await run();
+    assert.deepEqual(first.errors, []);
+    assert.deepEqual(first.ooo, {
+      created: 2,
+      deleted: 1,
+      setToP2: 2,
+      prioritySet: 2,
+      createdNames: ['London', 'Drive'],
+      deletedNames: ['London']
+    });
+    assert.deepEqual(
+      events.map(({ id, start, end }) => [id, start, end]),
+      [
+        [
+          'created-1',
+          { dateTime: '2026-06-10T20:00:00.000Z', timeZone: 'America/Chicago' },
+          { dateTime: '2026-06-16T01:00:00.000Z', timeZone: 'America/Chicago' }
+        ],
+        [
+          'created-2',
+          { dateTime: '2026-06-20T05:00:00.000Z', timeZone: 'America/Chicago' },
+          { dateTime: '2026-06-22T05:00:00.000Z', timeZone: 'America/Chicago' }
+        ]
+      ]
+    );
+    assert.deepEqual(priorityCalls, [
+      [2, 'created-1', 'P2'],
+      [2, 'created-2', 'P2']
+    ]);
+    assert.deepEqual(reclaimWindows[0], [2, '2026-06-09', '2026-06-23']);
+
+    const second = await run();
+    assert.equal(second.noChanges, true);
+    assert.deepEqual(second.ooo, {
+      created: 0,
+      deleted: 0,
+      setToP2: 0,
+      prioritySet: 0,
+      createdNames: [],
+      deletedNames: []
+    });
+    assert.deepEqual(
+      events.map((e) => e.id),
+      ['created-1', 'created-2']
+    );
+    assert.equal(priorityCalls.length, 2);
+  });
+
+  it('keeps an in-progress driving block through its last day', async (t) => {
+    t.mock.timers.setTime(Date.parse('2026-06-21T18:00:00Z'));
+    useDedicatedCalendar();
+    const f = fixture(t);
+    const events = [
+      {
+        id: 'drive',
+        calendarId: 'dedicated@example.invalid',
+        summary: '[TripIt OOO] Drive',
+        start: { dateTime: '2026-06-20T05:00:00.000Z', timeZone: 'America/Chicago' },
+        end: { dateTime: '2026-06-22T05:00:00.000Z', timeZone: 'America/Chicago' }
+      }
+    ];
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([londonTrip, driveTrip]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        ...googleCalendar(events),
+        listReclaimEvents: async () => [{ eventId: 'drive', title: '[TripIt OOO] Drive', priority: 'P2' }]
+      }),
+      0
+    );
+
+    assert.equal(f.read().noChanges, true);
+    assert.deepEqual(
+      events.map((e) => e.id),
+      ['drive']
+    );
+  });
+
+  it('dry-runs the dedicated blocks with the flights that set each boundary', async (t) => {
+    t.mock.timers.setTime(Date.parse('2026-06-01T00:00:00Z'));
+    useDedicatedCalendar();
+    const f = fixture(t);
+
+    assert.equal(
+      await main(['dry-run'], { ...f.dependencies, fetchIcalEvents: async () => tripFeed([londonTrip, driveTrip]) }),
+      0
+    );
+
+    const output = f.output.join('\n');
+    assert.match(
+      output,
+      /\[TripIt OOO\] London {2}2026-06-10T20:00:00\.000Z → 2026-06-16T01:00:00\.000Z {2}\(start 3h before AA1 ORD to LHR departs 2026-06-10T23:00:00\.000Z; end 90m after BA2 LHR to ORD lands 6:30 PM CDT 2026-06-15\)/
+    );
+    assert.match(
+      output,
+      /\[TripIt OOO\] Drive {2}2026-06-20T05:00:00\.000Z → 2026-06-22T05:00:00\.000Z {2}\(whole days: no flights\)/
+    );
+  });
+
+  it('keeps primary-calendar OOO on whole home dates even when the trip has flights', async (t) => {
+    t.mock.timers.setTime(Date.parse('2026-06-01T00:00:00Z'));
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const create = t.mock.fn(async () => 'created');
+    const priority = t.mock.fn(async () => {});
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([londonTrip]),
+        clearAllEntries: async () => 0,
+        createEntry: async () => {},
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        listOooEvents: async () => [],
+        createOooEvent: create,
+        listReclaimEvents: async () => [{ eventId: 'by-title', title: '[TripIt OOO] London', priority: 'P3' }],
+        setEventPriority: priority,
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(create.mock.calls[0].arguments.slice(1), [
+      'primary@example.invalid',
+      { summary: 'London', startDate: '2026-06-10', endDate: '2026-06-15', timeZone: 'America/Chicago' }
+    ]);
+    assert.deepEqual(priority.mock.calls[0].arguments.slice(1), [1, 'by-title', 'P2']);
   });
 });
 

@@ -54,8 +54,8 @@ export async function probe(gcal, calendarId) {
     step = 'create';
     id = await createOooEvent(gcal, calendarId, {
       summary: 'probe',
-      startDate: '2099-01-01',
-      endDate: '2099-01-02',
+      startAt: '2099-01-01T00:00:00.000Z',
+      endAt: '2099-01-02T00:00:00.000Z',
       dedicated: true
     });
     step = 'verify';

@@ -201,11 +201,19 @@ Priority updates for events on a connected non-primary calendar have not been ve
 On each sync run (after timezone sync):
 1. Gets future trips from TripIt
 2. Lists existing `[TripIt OOO]` events in Google Calendar
-3. Creates missing OOO events, deletes stale ones (trip removed or dates changed)
+3. Creates missing OOO events, deletes stale ones (trip removed or its dates or times changed)
 4. Searches Reclaim for the synced OOO events and sets their priority to P2
 5. If Reclaim hasn't synced the new Google Calendar events yet, the next run catches them
 
-With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
+With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`, covering the trip's dates from home-zone midnight. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type.
+
+On the dedicated calendar each trip is one timed block bounded by its own flights, matched by TripIt trip ID:
+
+- It starts 3 hours before the first flight departs, shown in the departure airport's zone.
+- It ends 90 minutes after the last flight lands, in the arrival airport's zone. A landing between 00:00 and 12:00 local time ends the block at 12:00 that day instead.
+- A trip without matched flights (a drive, a trip without a TripIt trip ID, or a flight whose arrival time or zone cannot be read) covers whole days in the home zone, through its last day.
+
+The sync log names the flights that set each block's start and end. A companion's flight in the same TripIt trip can set them, so check the log when a block looks too long. The sync matches existing blocks by their exact start and end, so a rerun with unchanged flights leaves the calendar alone, and it sets P2 only on the blocks it keeps or creates. The first run after upgrading from whole-day dedicated blocks replaces each of them once. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
 
 ## Ignoring trips (optional)
 
