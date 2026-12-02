@@ -488,7 +488,6 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       for (const ev of primaryOoo) {
         const name = ev.summary.replace(OOO_PREFIX, '');
-        if (!desiredByIdentity.has(identity(name, ev))) continue;
         console.log(`  Deleting migrated primary event: ${ev.summary}`);
         await deleteOooEvent(gcal, primary.googleCalendarId, ev.id);
         stats.deleted++;
@@ -562,8 +561,17 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
 
       // How many trips don't have a matching Reclaim event yet?
-      const foundNames = new Set(oooEvents.map((e) => e.title));
-      const missing = futureTrips.filter((t) => !foundNames.has(`${OOO_PREFIX}${t.summary}`));
+      const foundCounts = new Map();
+      for (const event of oooEvents) {
+        foundCounts.set(event.title, (foundCounts.get(event.title) || 0) + 1);
+      }
+      const missing = futureTrips.filter((trip) => {
+        const title = `${OOO_PREFIX}${trip.summary}`;
+        const count = foundCounts.get(title) || 0;
+        if (count === 0) return true;
+        foundCounts.set(title, count - 1);
+        return false;
+      });
       return missing.length;
     } catch (err) {
       if (!(err instanceof ReclaimApiError)) throw err;
