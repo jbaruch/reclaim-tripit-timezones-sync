@@ -546,12 +546,60 @@ describe('CLI orchestration outcomes', () => {
           }
         });
         assert.equal(status, expected ? 0 : 1);
-        assert.deepEqual(f.read().errors, expected ? [] : ['Fixture programming fault']);
+        const expectedProviderMessage =
+          failed === 'listReclaimEvents'
+            ? 'Could not list Reclaim events for priority update: Fixture provider unavailable; retry.'
+            : 'Failed to set priority for "[TripIt OOO] Conference": Fixture provider unavailable; retry.';
+        assert.deepEqual(f.read().errors, expected ? [expectedProviderMessage] : ['Fixture programming fault']);
         assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
         assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
       });
     }
   }
+
+  it('retries classified Reclaim priority transport failures once', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const events = tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]);
+    const transportFailure = () =>
+      Object.assign(new ReclaimApiError('Fixture priority connection failed; retry.'), { retryable: true });
+    let listAttempts = 0;
+    const list = t.mock.fn(async () => {
+      listAttempts++;
+      if (listAttempts === 1) throw transportFailure();
+      return [{ eventId: 'existing-event', title: '[TripIt OOO] Conference', priority: 'P3' }];
+    });
+    let priorityAttempts = 0;
+    const setPriority = t.mock.fn(async () => {
+      priorityAttempts++;
+      if (priorityAttempts === 1) throw transportFailure();
+    });
+
+    const status = await main(['sync', '--output=json'], {
+      ...f.dependencies,
+      fetchIcalEvents: async () => events,
+      getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'fixture@example.invalid' }),
+      listOooEvents: async () => [
+        {
+          id: 'existing-event',
+          summary: '[TripIt OOO] Conference',
+          startDate: '2024-01-10',
+          endDate: '2024-01-12'
+        }
+      ],
+      listReclaimEvents: list,
+      setEventPriority: setPriority,
+      sendNotification: async () => {}
+    });
+    assert.equal(status, 0, JSON.stringify({ result: f.read(), stderr: f.errors }));
+
+    assert.equal(list.mock.callCount(), 2);
+    assert.equal(setPriority.mock.callCount(), 2);
+    assert.deepEqual(f.read().errors, []);
+    assert.equal(f.read().ooo.prioritySet, 1);
+  });
 
   it('syncs OOO changes, sets priority and sends the completed outcome', async (t) => {
     const f = fixture(t);
@@ -953,6 +1001,9 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(f.dependencies.listOooEvents.mock.callCount(), 0);
     assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
     assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
+    assert.deepEqual(f.read().errors, [
+      'Dedicated Google Calendar is not connected in Reclaim: dedicated@example.invalid'
+    ]);
     assert.deepEqual(f.read().ooo, {
       created: 0,
       deleted: 0,

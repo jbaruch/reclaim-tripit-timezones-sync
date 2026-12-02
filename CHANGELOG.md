@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.6 — 2026-12-01
+
+- Write TripIt OOO blocks to an optional dedicated Google Calendar, migrate
+  managed primary-calendar copies only after creation succeeds, and preserve
+  primary-calendar behavior when the setting is absent.
+- Report dedicated-calendar setup and Reclaim priority failures through the
+  existing JSON error outcome, retry classified priority transport failures
+  once, and keep priority errors recoverable on the next sync.
+
 ## 0.3.5 — 2026-10-23
 
 - Include named OOO changes and the prioritySet alias while preserving setToP2.

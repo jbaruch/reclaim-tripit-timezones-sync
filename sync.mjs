@@ -353,7 +353,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       } else {
         console.log('\n── OOO Calendar Blocks ──');
         try {
-          oooStats = await syncOooEvents(client, gcal, futureTrips, homeTz);
+          oooStats = await syncOooEvents(client, gcal, futureTrips, homeTz, result.errors);
         } catch (err) {
           // Surface OneCLI Google-connection misconfig clearly (gateway 401
           // when the built-in Google Calendar connection isn't authorized).
@@ -412,7 +412,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
   /**
    * Sync OOO events: create missing, delete stale, set Reclaim priority to P2.
    */
-  async function syncOooEvents(reclaimClient, gcal, futureTrips, homeTz) {
+  async function syncOooEvents(reclaimClient, gcal, futureTrips, homeTz, errors) {
     const stats = { created: 0, deleted: 0, prioritySet: 0, createdNames: [], deletedNames: [] };
 
     const primary = await getPrimaryCalendar(reclaimClient);
@@ -427,7 +427,9 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? await getReclaimCalendarId(reclaimClient, dedicatedGoogleCalendarId)
       : primary.calendarId;
     if (calendarId == null) {
-      console.log(`  WARNING: Dedicated Google Calendar is not connected in Reclaim: ${googleCalendarId}`);
+      const message = `Dedicated Google Calendar is not connected in Reclaim: ${googleCalendarId}`;
+      console.log(`  WARNING: ${message}`);
+      errors.push(message);
       return stats;
     }
     console.log(`  Reclaim calendar: ${calendarId}, Google Calendar: ${googleCalendarId}`);
@@ -516,7 +518,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
 
     // Set Reclaim priority to P2 for OOO events
     // Search Reclaim for our OOO events and set priority
-    const pendingPriority = await setOooPriorities(reclaimClient, calendarId, futureTrips, stats);
+    const pendingPriority = await setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors);
 
     // If we just created events and Reclaim hasn't synced them yet, retry in 10 minutes
     if (stats.created > 0 && pendingPriority > 0) {
@@ -525,7 +527,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         `  ${pendingPriority} new event(s) not yet in Reclaim — retrying priority in ${RETRY_DELAY_MS / 1000}s...`
       );
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      await setOooPriorities(reclaimClient, calendarId, futureTrips, stats);
+      await setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors);
     }
 
     console.log(`  OOO sync: ${stats.created} created, ${stats.deleted} deleted, ${stats.prioritySet} set to P2`);
@@ -534,16 +536,24 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
 
   /**
    * Find OOO events in Reclaim and set their priority to P2.
-   * Returns the number of expected events that weren't found (still pending Reclaim sync).
+   * Returns the number of expected events that weren't found; provider failures
+   * are reported through errors and left for the next sync.
    */
-  async function setOooPriorities(reclaimClient, calendarId, futureTrips, stats) {
+  async function setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors) {
     if (futureTrips.length === 0) return 0;
 
     const earliest = futureTrips.reduce((min, t) => (t.startDate < min ? t.startDate : min), futureTrips[0].startDate);
     const latest = futureTrips.reduce((max, t) => (t.endDate > max ? t.endDate : max), futureTrips[0].endDate);
 
     try {
-      const reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      let reclaimEvents;
+      try {
+        reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      } catch (err) {
+        if (!(err instanceof ReclaimApiError) || !err.retryable) throw err;
+        console.log(`  WARNING: ${err.message} Retrying once.`);
+        reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      }
 
       const oooEvents = (reclaimEvents || []).filter((e) => e.title?.startsWith(OOO_PREFIX));
 
@@ -556,7 +566,21 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           stats.prioritySet++;
         } catch (err) {
           if (!(err instanceof ReclaimApiError)) throw err;
-          console.log(`  WARNING: Failed to set priority for "${ev.title}": ${err.message}`);
+          let finalError = err;
+          if (err.retryable) {
+            console.log(`  WARNING: ${err.message} Retrying once.`);
+            try {
+              await setEventPriority(reclaimClient, calendarId, ev.eventId, 'P2');
+              stats.prioritySet++;
+              continue;
+            } catch (retryError) {
+              if (!(retryError instanceof ReclaimApiError)) throw retryError;
+              finalError = retryError;
+            }
+          }
+          const message = `Failed to set priority for "${ev.title}": ${finalError.message}`;
+          console.log(`  WARNING: ${message}`);
+          errors.push(message);
         }
       }
 
@@ -575,8 +599,10 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       return missing.length;
     } catch (err) {
       if (!(err instanceof ReclaimApiError)) throw err;
-      console.log(`  WARNING: Could not list Reclaim events for priority update: ${err.message}`);
-      return futureTrips.length;
+      const message = `Could not list Reclaim events for priority update: ${err.message}`;
+      console.log(`  WARNING: ${message}`);
+      errors.push(message);
+      return 0;
     }
   }
 }
