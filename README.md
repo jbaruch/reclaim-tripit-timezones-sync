@@ -207,13 +207,13 @@ On each sync run (after timezone sync):
 
 With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`, covering the trip's dates from home-zone midnight. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type.
 
-On the dedicated calendar each trip is one timed block bounded by its own flights, matched by TripIt trip ID:
+On the dedicated calendar each trip is one timed block. The sync matches flights by TripIt trip ID without distinguishing travelers:
 
-- It starts 3 hours before the first flight departs, shown in the departure airport's zone.
-- It ends 90 minutes after the last flight lands, in the arrival airport's zone. A landing between 00:00 and 12:00 local time ends the block at 12:00 that day instead.
-- A trip without matched flights (a drive, a trip without a TripIt trip ID, or a flight whose arrival time or zone cannot be read) covers whole days in the home zone, through its last day.
+- If the first flight departs on or before the trip's first day, the block starts 3 hours before departure, shown in the departure airport's zone. Otherwise it starts at midnight on the first trip day.
+- If the last flight lands on or after the trip's last day, the block ends 90 minutes after landing in the arrival airport's zone. A landing before noon local time ends the block at noon that day instead. If the flight lands earlier in the trip, the block ends at midnight after the last trip day.
+- The sync checks flight dates in the airport zones when known. Trips without matched flights, including drives and trips without a TripIt trip ID, cover whole days through the last trip day. So do trips with a matched flight whose arrival details are missing or unreadable. Midnight fallbacks use the home zone, or UTC when the home zone is unknown.
 
-The sync log names the flights that set each block's start and end. A companion's flight in the same TripIt trip can set them, so check the log when a block looks too long. The sync matches existing blocks by their exact start and end, so a rerun with unchanged flights leaves the calendar alone, and it sets P2 only on the blocks it keeps or creates. The first run after upgrading from whole-day dedicated blocks replaces each of them once. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
+The sync log names the flights that set each boundary or explains the midnight fallback. A companion's flight in the same TripIt trip can set a boundary, so check the log when a block looks too long. The sync matches existing blocks by their exact start and end, so a rerun with unchanged boundaries leaves the calendar alone. It sets P2 only on the blocks it keeps or creates. When an upgrade changes a block's boundaries, the sync creates its replacement before deleting the old event. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
 
 ## Ignoring trips (optional)
 

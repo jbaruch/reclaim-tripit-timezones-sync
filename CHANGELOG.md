@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 — 2026-12-02
+
+- Dedicated Google Calendar trip blocks now start 3 hours before the first
+  flight and end 90 minutes after the last landing, or at local noon for a
+  morning landing. Missing first or last flight coverage falls back to home
+  midnight on that side. Driving trips and trips with unreadable arrivals
+  keep whole-day coverage through the last day. Primary-calendar out-of-office
+  events are unchanged.
+
 ## 0.3.7 — 2026-12-01
 
 - Test that OneCLI-mode Google Calendar calls tunnel through `HTTPS_PROXY` and

@@ -1235,6 +1235,61 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(priorityCalls.length, 2);
   });
 
+  for (const unreadableReturn of [false, true]) {
+    const itinerary = unreadableReturn ? 'unreadable return' : 'outbound only';
+    it(`keeps active trip coverage with ${itinerary} and does not churn on repeat sync`, async (t) => {
+      t.mock.timers.setTime(Date.parse('2026-06-15T18:00:00Z'));
+      useDedicatedCalendar();
+      const [outbound, inbound] = londonTrip.flights;
+      const flights = unreadableReturn ? [outbound, { ...inbound, arrive: undefined }] : [outbound];
+      const events = [
+        {
+          id: 'whole-days',
+          calendarId: 'dedicated@example.invalid',
+          summary: '[TripIt OOO] London',
+          start: { dateTime: '2026-06-10T05:00:00.000Z', timeZone: 'America/Chicago' },
+          end: { dateTime: '2026-06-16T05:00:00.000Z', timeZone: 'America/Chicago' }
+        }
+      ];
+      const calendar = googleCalendar(events);
+      const run = async () => {
+        const f = fixture(t);
+        assert.equal(
+          await main(['sync', '--output=json'], {
+            ...f.dependencies,
+            fetchIcalEvents: async () => tripFeed([{ ...londonTrip, flights }]),
+            getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+            getReclaimCalendarId: async () => 2,
+            ...calendar,
+            listReclaimEvents: async () => events.map((e) => ({ eventId: e.id, title: e.summary, priority: 'P2' })),
+            sendNotification: async () => {}
+          }),
+          0
+        );
+        const result = f.read();
+        assert.deepEqual(result.errors, []);
+        return result.ooo;
+      };
+
+      const first = await run();
+      assert.equal(events.length, 1);
+      assert.equal(
+        events[0].start.dateTime,
+        unreadableReturn ? '2026-06-10T05:00:00.000Z' : '2026-06-10T20:00:00.000Z'
+      );
+      assert.equal(events[0].end.dateTime, '2026-06-16T05:00:00.000Z');
+      assert.equal(events[0].id, unreadableReturn ? 'whole-days' : 'created-1');
+      assert.equal(first.created, unreadableReturn ? 0 : 1);
+      assert.equal(first.deleted, unreadableReturn ? 0 : 1);
+
+      const [kept] = events;
+      const second = await run();
+      assert.equal(second.created, 0);
+      assert.equal(second.deleted, 0);
+      assert.deepEqual(events, [kept]);
+    });
+  }
+
   it('keeps an in-progress driving block through its last day', async (t) => {
     t.mock.timers.setTime(Date.parse('2026-06-21T18:00:00Z'));
     useDedicatedCalendar();

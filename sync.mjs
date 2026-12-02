@@ -193,7 +193,12 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
 
       // Step 2: Build timezone segments
       console.log('\nBuilding timezone segments...');
-      const allSegments = buildTimezoneSegments(trips, flights, stays);
+      // Unreadable arrivals protect dedicated OOO coverage, not timezone segments.
+      const allSegments = buildTimezoneSegments(
+        trips,
+        flights.filter((f) => f.arrivalTime),
+        stays
+      );
       console.log(`  Built ${allSegments.length} segment(s)`);
 
       // Step 3: Filter and deduplicate
