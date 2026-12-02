@@ -59,7 +59,8 @@ describe('private onboarding outcomes', () => {
     assert.equal(JSON.parse(result.stdout).features.homeTimezoneSet, true);
     assert.doesNotMatch(result.stdout + result.stderr, /fixture-private-value|private#feed|unrelated-fixture/);
     const target = path.join(install, '.env');
-    assert.deepEqual(parseEnv(fs.readFileSync(target, 'utf8')), {
+    const storedEnv = { ...parseEnv(fs.readFileSync(target, 'utf8')) };
+    assert.deepEqual(storedEnv, {
       TRIPIT_ICAL_URL: 'https://fixture.invalid/private#feed',
       RECLAIM_API_TOKEN: 'fixture-private-value',
       HOME_TZ: 'America/Chicago'
