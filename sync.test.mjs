@@ -1235,13 +1235,17 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(priorityCalls.length, 2);
   });
 
-  for (const unreadableReturn of [false, true]) {
-    const itinerary = unreadableReturn ? 'unreadable return' : 'outbound only';
+  for (const itinerary of ['outbound only', 'unreadable return', 'unknown arrival zone']) {
+    const wholeDays = itinerary !== 'outbound only';
     it(`keeps active trip coverage with ${itinerary} and does not churn on repeat sync`, async (t) => {
       t.mock.timers.setTime(Date.parse('2026-06-15T18:00:00Z'));
       useDedicatedCalendar();
       const [outbound, inbound] = londonTrip.flights;
-      const flights = unreadableReturn ? [outbound, { ...inbound, arrive: undefined }] : [outbound];
+      const flights = [outbound];
+      if (itinerary === 'unreadable return') flights.push({ ...inbound, arrive: undefined });
+      if (itinerary === 'unknown arrival zone') {
+        flights.push({ ...inbound, arrival: '6:30 PM CST', arrive: 'Unknown (QXZ)' });
+      }
       const events = [
         {
           id: 'whole-days',
@@ -1273,14 +1277,11 @@ describe('CLI orchestration outcomes', () => {
 
       const first = await run();
       assert.equal(events.length, 1);
-      assert.equal(
-        events[0].start.dateTime,
-        unreadableReturn ? '2026-06-10T05:00:00.000Z' : '2026-06-10T20:00:00.000Z'
-      );
+      assert.equal(events[0].start.dateTime, wholeDays ? '2026-06-10T05:00:00.000Z' : '2026-06-10T20:00:00.000Z');
       assert.equal(events[0].end.dateTime, '2026-06-16T05:00:00.000Z');
-      assert.equal(events[0].id, unreadableReturn ? 'whole-days' : 'created-1');
-      assert.equal(first.created, unreadableReturn ? 0 : 1);
-      assert.equal(first.deleted, unreadableReturn ? 0 : 1);
+      assert.equal(events[0].id, wholeDays ? 'whole-days' : 'created-1');
+      assert.equal(first.created, wholeDays ? 0 : 1);
+      assert.equal(first.deleted, wholeDays ? 0 : 1);
 
       const [kept] = events;
       const second = await run();
@@ -1327,9 +1328,27 @@ describe('CLI orchestration outcomes', () => {
     t.mock.timers.setTime(Date.parse('2026-06-01T00:00:00Z'));
     useDedicatedCalendar();
     const f = fixture(t);
+    const detroitTrip = {
+      summary: 'Detroit',
+      start: '2026-12-10',
+      end: '2026-12-10',
+      tripId: '400',
+      flights: [
+        {
+          summary: 'DL1 BNA to DTW',
+          departs: '2026-12-10T20:25:00Z',
+          departure: '2:25 PM CST',
+          arrival: '5:02 PM EST',
+          arrive: 'Detroit (DTW)'
+        }
+      ]
+    };
 
     assert.equal(
-      await main(['dry-run'], { ...f.dependencies, fetchIcalEvents: async () => tripFeed([londonTrip, driveTrip]) }),
+      await main(['dry-run'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([londonTrip, driveTrip, detroitTrip])
+      }),
       0
     );
 
@@ -1341,6 +1360,10 @@ describe('CLI orchestration outcomes', () => {
     assert.match(
       output,
       /\[TripIt OOO\] Drive {2}2026-06-20T05:00:00\.000Z → 2026-06-22T05:00:00\.000Z {2}\(whole days: no flights\)/
+    );
+    assert.match(
+      output,
+      /\[TripIt OOO\] Detroit {2}2026-12-10T17:25:00\.000Z → 2026-12-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2026-12-10T20:25:00\.000Z; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-12-10\)/
     );
   });
 
