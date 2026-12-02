@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.7 — 2026-12-01
+
+- Test that OneCLI-mode Google Calendar calls tunnel through `HTTPS_PROXY` and
+  never request a client-side OAuth token. Add `scripts/probe-gcal-onecli.mjs`
+  for the live OneCLI checks to run before enabling `ENABLE_OOO`; it always
+  deletes the probe event it created, explains each failed Calendar call on
+  stderr and rethrows unexpected errors. The test and probe change no
+  production sync behavior. The live `onecli run` checks (list, create and
+  delete through the OneCLI Google Calendar connection, plus the 401
+  negative control) have not run yet and remain pending.
+- Runtime changes since 0.3.6 that this release ships: Telegram and SNS
+  notifications are now sent one after the other instead of concurrently;
+  undici, which provides the OneCLI gateway `ProxyAgent`, moves from 8.7.0 to
+  8.14.0; and geo-tz moves from 8.1.5 to 8.1.11.
+
 ## 0.3.6 — 2026-12-01
 
 - Write TripIt OOO blocks to an optional dedicated Google Calendar, migrate

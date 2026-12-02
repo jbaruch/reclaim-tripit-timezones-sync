@@ -249,6 +249,21 @@ onecli run node sync.mjs sync
 4. **OOO opt-in** — Google env vars are ignored for auth in OneCLI mode. Enable OOO with `ENABLE_OOO=1` (or keep the three `GOOGLE_*` placeholders present as a convenience marker). `ENABLE_OOO=0` forces OOO off.
 5. **Telegram** — also routes through the proxy automatically. To use notify under OneCLI you need a gateway vault entry for `api.telegram.org` with path injection for the bot token; otherwise pass a real token or leave notify disabled (NanoClaw uses `--output=json`, which already skips notify).
 
+### Verifying Google Calendar under OneCLI
+
+googleapis does not use the undici `ProxyAgent` from `lib/proxy.mjs`. Its transport (gaxios) reads `HTTPS_PROXY` itself and trusts the MITM CA only via `NODE_EXTRA_CA_CERTS`, which Node reads at process start. `onecli run` sets both.
+
+- **Covered by `npm test`:** a local recording proxy shows that Calendar calls send `CONNECT www.googleapis.com:443` through `HTTPS_PROXY`, and that nothing connects to `oauth2.googleapis.com` (no client-side token refresh).
+- **Not covered by tests:** CA trust, the gateway's token swap, and real Calendar data. Before you enable `ENABLE_OOO` in a OneCLI deployment, run these live checks. They need a OneCLI CLI that has `run` and `apps` (1.1.0 has neither) and a configured, authorized Google Calendar connection. Use a throwaway test calendar:
+
+```bash
+CAL=<throwaway non-primary calendar id> ENABLE_OOO=1 onecli run --agent <agent> node scripts/probe-gcal-onecli.mjs
+```
+
+The script lists events, creates one dedicated probe event on 2099-01-01, checks that the event appears, and then deletes that exact event. Once the create call succeeds, the delete runs even if a later step fails. It prints only a JSON status line such as `{"ok":true,"cleanedUp":true}` on stdout. On a failed Calendar call it also writes one stderr line naming the failed step, the status and what to check. An error that is neither a Calendar API nor a transport failure stops the script after cleanup. It never prints credentials, event IDs, event data or Google response bodies. It refuses to run against `primary`.
+
+Expected result: exit 0 with `{"ok":true,"cleanedUp":true}`, and no `self-signed certificate` or `unable to verify` error. Then repeat the same command with an agent that has no Google connection. That run should exit 1 with `"failedStep":"list","status":401`. If it succeeds, the sync authenticated without the gateway, which is a bug. If the output shows `"cleanedUp":false`, delete the `[TripIt OOO] probe` event from the test calendar by hand.
+
 SNS / AWS SigV4 is out of scope for gateway injection and is unchanged.
 
 ## Telegram notifications (optional)
