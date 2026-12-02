@@ -975,6 +975,46 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(remove.mock.callCount(), 0);
   });
 
+  it('keeps a connected dedicated calendar ID out of text-mode output', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const privateCalendarId = 'PRIVATE_CALENDAR_ID_SENTINEL@example.invalid';
+    process.env.OOO_GOOGLE_CALENDAR_ID = privateCalendarId;
+    const listOoo = t.mock.fn(async (_gcal, calendarId) =>
+      calendarId === privateCalendarId
+        ? [
+            {
+              id: 'dedicated-current',
+              summary: '[TripIt OOO] Conference',
+              startDate: '2024-01-10',
+              endDate: '2024-01-12'
+            }
+          ]
+        : []
+    );
+
+    assert.equal(
+      await main(['sync'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: listOoo,
+        listReclaimEvents: async () => [
+          { eventId: 'dedicated-current', title: '[TripIt OOO] Conference', priority: 'P2' }
+        ],
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(listOoo.mock.calls[0].arguments.slice(1), [privateCalendarId, 'America/Chicago', true]);
+    assert.equal(f.output.join('\n').includes(privateCalendarId), false);
+    assert.equal(f.errors.join('\n').includes(privateCalendarId), false);
+  });
+
   it('leaves primary copies intact when the dedicated calendar is unresolved in Reclaim', async (t) => {
     const f = fixture(t);
     process.env.GOOGLE_CLIENT_ID = 'fixture-client';

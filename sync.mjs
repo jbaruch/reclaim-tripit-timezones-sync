@@ -432,7 +432,11 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       errors.push(message);
       return stats;
     }
-    console.log(`  Reclaim calendar: ${calendarId}, Google Calendar: ${googleCalendarId}`);
+    if (dedicated) {
+      console.log('  Using dedicated Google Calendar for OOO events');
+    } else {
+      console.log(`  Reclaim calendar: ${calendarId}, Google Calendar: ${googleCalendarId}`);
+    }
 
     // List existing OOO events in Google Calendar
     const existingOoo = dedicated
