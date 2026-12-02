@@ -980,7 +980,8 @@ describe('CLI orchestration outcomes', () => {
     process.env.GOOGLE_CLIENT_ID = 'fixture-client';
     process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
     process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
-    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const privateCalendarId = 'PRIVATE_CALENDAR_ID_SENTINEL@example.invalid';
+    process.env.OOO_GOOGLE_CALENDAR_ID = privateCalendarId;
     let resolvedGoogleCalendarId;
     const resolve = t.mock.fn(async (...args) => {
       resolvedGoogleCalendarId = args[1];
@@ -997,14 +998,19 @@ describe('CLI orchestration outcomes', () => {
       0
     );
 
-    assert.equal(resolvedGoogleCalendarId, 'dedicated@example.invalid');
+    assert.equal(resolvedGoogleCalendarId, privateCalendarId);
     assert.equal(f.dependencies.listOooEvents.mock.callCount(), 0);
     assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
     assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
-    assert.deepEqual(f.read().errors, [
-      'Dedicated Google Calendar is not connected in Reclaim: dedicated@example.invalid'
-    ]);
-    assert.deepEqual(f.read().ooo, {
+    const result = f.read();
+    assert.deepEqual(result.errors, ['Dedicated Google Calendar is not connected in Reclaim; connect it and retry.']);
+    assert.equal(f.output.join('\n').includes(privateCalendarId), false);
+    assert.equal(f.errors.join('\n').includes(privateCalendarId), false);
+    assert.equal(
+      result.errors.some((error) => error.includes(privateCalendarId)),
+      false
+    );
+    assert.deepEqual(result.ooo, {
       created: 0,
       deleted: 0,
       setToP2: 0,

@@ -427,7 +427,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? await getReclaimCalendarId(reclaimClient, dedicatedGoogleCalendarId)
       : primary.calendarId;
     if (calendarId == null) {
-      const message = `Dedicated Google Calendar is not connected in Reclaim: ${googleCalendarId}`;
+      const message = 'Dedicated Google Calendar is not connected in Reclaim; connect it and retry.';
       console.log(`  WARNING: ${message}`);
       errors.push(message);
       return stats;
