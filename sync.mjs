@@ -364,7 +364,15 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       } else {
         console.log('\n── OOO Calendar Blocks ──');
         try {
-          oooStats = await syncOooEvents(client, gcal, oooTrips, dedicatedGoogleCalendarId, homeTz, result.errors);
+          oooStats = await syncOooEvents(
+            client,
+            gcal,
+            oooTrips,
+            dedicatedGoogleCalendarId,
+            homeTz,
+            result.errors,
+            referenceNow
+          );
         } catch (err) {
           // Surface OneCLI Google-connection misconfig clearly (gateway 401
           // when the built-in Google Calendar connection isn't authorized).
@@ -432,7 +440,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
    * `desired` holds trips (primary calendar, matched by home-local dates) or timed
    * blocks from buildTripBlocks (dedicated calendar, matched by exact instants).
    */
-  async function syncOooEvents(reclaimClient, gcal, desired, dedicatedGoogleCalendarId, homeTz, errors) {
+  async function syncOooEvents(reclaimClient, gcal, desired, dedicatedGoogleCalendarId, homeTz, errors, referenceNow) {
     const stats = { created: 0, deleted: 0, prioritySet: 0, createdNames: [], deletedNames: [] };
 
     const primary = await getPrimaryCalendar(reclaimClient);
@@ -460,7 +468,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
 
     // List existing OOO events in Google Calendar
     const existingOoo = dedicated
-      ? await listOooEvents(gcal, googleCalendarId, homeTz, true)
+      ? await listOooEvents(gcal, googleCalendarId, homeTz, true, referenceNow.toISOString())
       : await listOooEvents(gcal, googleCalendarId, homeTz);
     console.log(`  Existing OOO events: ${existingOoo.length}`);
     const primaryOoo = dedicated ? await listOooEvents(gcal, primary.googleCalendarId, homeTz) : [];

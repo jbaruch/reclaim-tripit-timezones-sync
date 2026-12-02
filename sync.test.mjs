@@ -721,7 +721,7 @@ describe('CLI orchestration outcomes', () => {
     assert.deepEqual(
       listOoo.mock.calls.map((call) => call.arguments.slice(1)),
       [
-        ['dedicated@example.invalid', 'America/Chicago', true],
+        ['dedicated@example.invalid', 'America/Chicago', true, '2024-01-01T00:00:00.000Z'],
         ['primary@example.invalid', 'America/Chicago']
       ]
     );
@@ -1001,7 +1001,12 @@ describe('CLI orchestration outcomes', () => {
       0
     );
 
-    assert.deepEqual(listOoo.mock.calls[0].arguments.slice(1), [privateCalendarId, 'America/Chicago', true]);
+    assert.deepEqual(listOoo.mock.calls[0].arguments.slice(1), [
+      privateCalendarId,
+      'America/Chicago',
+      true,
+      '2024-01-01T00:00:00.000Z'
+    ]);
     assert.equal(f.output.join('\n').includes(privateCalendarId), false);
     assert.equal(f.errors.join('\n').includes(privateCalendarId), false);
   });
@@ -1080,10 +1085,10 @@ describe('CLI orchestration outcomes', () => {
   /**
    * In-memory Google Calendar behind the real calendar helpers. Like Google, it lists
    * events that end after `timeMin` and renders each time with its zone's offset.
-   * @param {Array<{id: string, calendarId: string, summary: string, start: {dateTime: string, timeZone: string}, end: {dateTime: string, timeZone: string}}>} events
+   * @param {Array<{id: string, calendarId: string, summary: string, start: {dateTime: string, timeZone?: string}, end: {dateTime: string, timeZone?: string}}>} events
    */
   function googleCalendar(events) {
-    const render = ({ dateTime, timeZone }) => {
+    const render = ({ dateTime, timeZone = 'America/Chicago' }) => {
       const ms = Date.parse(dateTime);
       const local = new Date(ms).toLocaleString('sv-SE', { timeZone }).replace(' ', 'T');
       const offset = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
@@ -1118,7 +1123,8 @@ describe('CLI orchestration outcomes', () => {
     /** @type {any} */
     const client = gcal;
     return {
-      listOooEvents: (_gcal, calendarId, timeZone, dedicated) => listOooEvents(client, calendarId, timeZone, dedicated),
+      listOooEvents: (_gcal, calendarId, timeZone, dedicated, timeMin) =>
+        listOooEvents(client, calendarId, timeZone, dedicated, timeMin),
       createOooEvent: (_gcal, calendarId, opts) => createOooEvent(client, calendarId, opts),
       deleteOooEvent: (_gcal, calendarId, eventId) => deleteOooEvent(client, calendarId, eventId)
     };
@@ -1235,7 +1241,64 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(priorityCalls.length, 2);
   });
 
-  for (const itinerary of ['outbound only', 'unreadable return', 'unknown arrival zone']) {
+  it('creates fixed-offset winter boundaries without IANA fields and retains them when they end mid-sync', async (t) => {
+    t.mock.timers.setTime(Date.parse('2026-12-01T00:00:00Z'));
+    useDedicatedCalendar();
+    const events = [];
+    const calendar = googleCalendar(events);
+    const run = async (advanceTo = null) => {
+      const f = fixture(t);
+      assert.equal(
+        await main(['sync', '--output=json'], {
+          ...f.dependencies,
+          fetchIcalEvents: async () =>
+            tripFeed([
+              {
+                summary: 'Winter offset only',
+                start: '2026-12-10',
+                end: '2026-12-10',
+                tripId: '104',
+                flights: [
+                  {
+                    summary: 'AA1 QZX to QXZ',
+                    departs: '2026-12-10T18:00:00Z',
+                    departure: '12:00 PM CST',
+                    arrival: '3:30 PM EST',
+                    arrive: 'Unknown (QXZ)'
+                  }
+                ]
+              }
+            ]),
+          clearAllEntries: async () => 0,
+          createEntry: async () => {},
+          getPrimaryCalendar: async () => {
+            if (advanceTo) t.mock.timers.setTime(Date.parse(advanceTo));
+            return { calendarId: 1, googleCalendarId: 'primary@example.invalid' };
+          },
+          getReclaimCalendarId: async () => 2,
+          ...calendar,
+          listReclaimEvents: async () => events.map((e) => ({ eventId: e.id, title: e.summary, priority: 'P2' })),
+          sendNotification: async () => {}
+        }),
+        0
+      );
+      const { errors, ooo } = f.read();
+      assert.deepEqual(errors, []);
+      return ooo;
+    };
+
+    assert.equal((await run()).created, 1);
+    const [kept] = events;
+    assert.deepEqual(kept.start, { dateTime: '2026-12-10T15:00:00.000Z' });
+    assert.deepEqual(kept.end, { dateTime: '2026-12-10T22:00:00.000Z' });
+    t.mock.timers.setTime(Date.parse('2026-12-10T21:59:59Z'));
+    const second = await run('2026-12-10T22:00:01Z');
+    assert.equal(second.created, 0);
+    assert.equal(second.deleted, 0);
+    assert.deepEqual(events, [kept]);
+  });
+
+  for (const itinerary of ['outbound only', 'unreadable return', 'ambiguous arrival offset']) {
     const wholeDays = itinerary !== 'outbound only';
     it(`keeps active trip coverage with ${itinerary} and does not churn on repeat sync`, async (t) => {
       t.mock.timers.setTime(Date.parse('2026-06-15T18:00:00Z'));
@@ -1243,7 +1306,7 @@ describe('CLI orchestration outcomes', () => {
       const [outbound, inbound] = londonTrip.flights;
       const flights = [outbound];
       if (itinerary === 'unreadable return') flights.push({ ...inbound, arrive: undefined });
-      if (itinerary === 'unknown arrival zone') {
+      if (itinerary === 'ambiguous arrival offset') {
         flights.push({ ...inbound, arrival: '6:30 PM CST', arrive: 'Unknown (QXZ)' });
       }
       const events = [
@@ -1355,7 +1418,7 @@ describe('CLI orchestration outcomes', () => {
     const output = f.output.join('\n');
     assert.match(
       output,
-      /\[TripIt OOO\] London {2}2026-06-10T20:00:00\.000Z → 2026-06-16T01:00:00\.000Z {2}\(start 3h before AA1 ORD to LHR departs 2026-06-10T23:00:00\.000Z; end 90m after BA2 LHR to ORD lands 6:30 PM CDT 2026-06-15\)/
+      /\[TripIt OOO\] London {2}2026-06-10T20:00:00\.000Z → 2026-06-16T01:00:00\.000Z {2}\(start 3h before AA1 ORD to LHR departs 6:00 PM CDT 2026-06-10; end 90m after BA2 LHR to ORD lands 6:30 PM CDT 2026-06-15\)/
     );
     assert.match(
       output,
@@ -1363,7 +1426,7 @@ describe('CLI orchestration outcomes', () => {
     );
     assert.match(
       output,
-      /\[TripIt OOO\] Detroit {2}2026-12-10T17:25:00\.000Z → 2026-12-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2026-12-10T20:25:00\.000Z; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-12-10\)/
+      /\[TripIt OOO\] Detroit {2}2026-12-10T17:25:00\.000Z → 2026-12-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2:25 PM CST 2026-12-10; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-12-10\)/
     );
   });
 
