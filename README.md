@@ -201,11 +201,19 @@ Priority updates for events on a connected non-primary calendar have not been ve
 On each sync run (after timezone sync):
 1. Gets future trips from TripIt
 2. Lists existing `[TripIt OOO]` events in Google Calendar
-3. Creates missing OOO events, deletes stale ones (trip removed or dates changed)
+3. Creates missing OOO events, deletes stale ones (trip removed or its dates or times changed)
 4. Searches Reclaim for the synced OOO events and sets their priority to P2
 5. If Reclaim hasn't synced the new Google Calendar events yet, the next run catches them
 
-With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
+With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`, covering the trip's dates from home-zone midnight. Dedicated-calendar events are regular opaque events.
+
+On the dedicated calendar each trip is one timed block. The sync matches flights by TripIt trip ID without distinguishing travelers:
+
+- If the first flight departs on or before the trip's first day, the block starts 3 hours before departure. The printed clock and abbreviation must agree with the departure instant and, when known, the airport's zone. If the flight departs later in the trip, the block starts at midnight on the first trip day. If the local departure date can't be verified, the block starts at midnight or 3 hours before departure, whichever comes first.
+- If the last flight lands on or after the trip's last day, the block ends 90 minutes after landing. A landing before noon local time ends the block at noon that day instead. If the flight lands earlier in the trip, the block ends at midnight after the last trip day.
+- The sync validates the printed arrival offset against the airport's timezone, including during daylight-saving changes. When the airport zone is unknown but the printed offset is clear, the sync uses the offset without naming a zone. Trips without matched flights cover whole days through the last trip day, as do trips where an unreadable, conflicting, or ambiguous arrival prevents identifying the last landing. An ambiguous connection does not force a fallback when all its possible landing times precede a resolved landing. Midnight fallbacks use the home zone, or UTC when the home zone is unknown.
+
+The sync log names the flights that set each boundary or explains the midnight fallback. A companion's flight in the same TripIt trip can set a boundary, so check the log when a block looks too long. The sync matches existing blocks by their exact start and end, so a rerun with unchanged boundaries leaves the calendar alone. It sets P2 only on the blocks it keeps or creates. When an upgrade changes a block's boundaries, the sync creates its replacement before deleting the old event. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
 
 ## Ignoring trips (optional)
 
@@ -295,6 +303,12 @@ When configured, you'll receive a message listing the new timezone overrides whe
 | `HTTPS_PROXY` | No* | Gateway proxy URL. Required when `ONECLI_URL` is set (injected by `onecli run`) |
 | `NODE_EXTRA_CA_CERTS` | No | Path to the OneCLI MITM CA. Injected by `onecli run`; Node trusts it at process start |
 | `ENABLE_OOO` | No | OneCLI only: `1`/`true` enables OOO without Google env vars; `0`/`false` disables OOO even if placeholders are present |
+
+## Updating airport locations
+
+Dedicated-calendar timing uses a checked-in snapshot of public-domain [OurAirports coordinates](https://ourairports.com/data/). The runtime resolves those coordinates with the existing `geo-tz` dependency and uses Node's timezone rules for each flight date. No airport lookup calls an external service or requires a separate timezone-data dependency.
+
+To refresh the snapshot, run `python3 scripts/update-airport-locations.py <commit-sha>` with a commit from the [OurAirports data repository](https://github.com/davidmegginson/ourairports-data), then run the tests. The generated file records the exact source revision.
 
 ## Releasing a new version
 
