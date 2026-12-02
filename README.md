@@ -205,11 +205,11 @@ On each sync run (after timezone sync):
 4. Searches Reclaim for the synced OOO events and sets their priority to P2
 5. If Reclaim hasn't synced the new Google Calendar events yet, the next run catches them
 
-With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`, covering the trip's dates from home-zone midnight. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type.
+With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`, covering the trip's dates from home-zone midnight. Dedicated-calendar events are regular opaque events.
 
 On the dedicated calendar each trip is one timed block. The sync matches flights by TripIt trip ID without distinguishing travelers:
 
-- If the first flight departs on or before the trip's first day, the block starts 3 hours before departure, shown in the departure airport's zone. Otherwise it starts at midnight on the first trip day.
+- If the first flight departs on or before the trip's first day, the block starts 3 hours before departure, shown in the departure airport's zone. Otherwise it starts at midnight on the first trip day. If the departure zone is unknown, the block starts at midnight or 3 hours before departure, whichever comes first.
 - If the last flight lands on or after the trip's last day, the block ends 90 minutes after landing in the arrival airport's zone. A landing before noon local time ends the block at noon that day instead. If the flight lands earlier in the trip, the block ends at midnight after the last trip day.
 - The sync checks flight dates in the airport zones when known. Trips without matched flights, including drives and trips without a TripIt trip ID, cover whole days through the last trip day. So do trips with a matched flight whose arrival details are missing or unreadable. Midnight fallbacks use the home zone, or UTC when the home zone is unknown.
 
