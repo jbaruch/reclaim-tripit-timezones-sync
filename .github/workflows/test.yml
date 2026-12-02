@@ -13,8 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Minimum supported, NanoClaw's node:24-slim, and the Docker image major.
-        node-version: ['22.19.0', '24.23.0', '26.14.0']
+        # Keep the supported floor and NanoClaw agent version pinned.
+        node-version: ['22.19.0', '24.23.0']
+        include:
+          # Renovate tracks this separate Docker-aligned version.
+          - node-version: '26.14.0'
     env:
       SHELLCHECK_VERSION: v0.11.0
     steps:
