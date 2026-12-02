@@ -297,6 +297,20 @@ aws ecs register-task-definition \
   ]'
 ```
 
+To opt in to a dedicated OOO calendar on ECS, add its Google Calendar ID to the
+task definition's `environment` array and register a new revision:
+
+```json
+{
+  "name": "OOO_GOOGLE_CALENDAR_ID",
+  "value": "your-calendar-id@group.calendar.google.com"
+}
+```
+
+Keep this setting absent to retain native OOO events on the primary calendar.
+After registering the revision, run the task once or wait for the next
+scheduled run.
+
 ### 9. Set up networking
 
 Identify your default VPC, a subnet, and the default security group:
@@ -411,7 +425,10 @@ docker tag reclaim-tripit-sync:latest \
 docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/reclaim-tripit-sync:latest
 ```
 
-No ECS changes are needed — the task definition references the `:latest` tag, so ECS will pull the new image on the next scheduled run.
+For image-only updates, no ECS changes are needed — the task definition
+references the `:latest` tag, so ECS will pull the new image on the next
+scheduled run. Enabling the dedicated OOO calendar is a configuration change
+and requires the task-definition revision described above.
 
 ### Setting up a CloudWatch alarm for task failures
 

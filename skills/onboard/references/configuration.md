@@ -19,7 +19,7 @@ For provider setup, see the repository README:
 https://github.com/jbaruch/reclaim-tripit-timezones-sync#setup
 
 Optional settings: `HOME_TZ`, `TRIPIT_IGNORE_TRIPS`, `TRIPIT_IGNORE_KEYWORDS`,
-`OOO_RETRY_DELAY_MS`, `ENABLE_OOO`. Direct Calendar access uses
+`OOO_GOOGLE_CALENDAR_ID`, `OOO_RETRY_DELAY_MS`, `ENABLE_OOO`. Direct Calendar access uses
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` together.
 OneCLI uses its Calendar connection and `ENABLE_OOO`; local Google credentials
 are unnecessary. Telegram, SNS and AWS settings are not stored.

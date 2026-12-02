@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ function fixture(t) {
     clearAllEntries: failWrite(),
     createEntry: failWrite(),
     getPrimaryCalendar: failWrite(),
+    getReclaimCalendarId: failWrite(),
     listReclaimEvents: failWrite(),
     setEventPriority: failWrite(),
     listOooEvents: failWrite(),
@@ -71,7 +72,9 @@ describe('CLI orchestration outcomes', () => {
       'ENABLE_OOO',
       'GOOGLE_CLIENT_ID',
       'GOOGLE_CLIENT_SECRET',
-      'GOOGLE_REFRESH_TOKEN'
+      'GOOGLE_REFRESH_TOKEN',
+      'OOO_GOOGLE_CALENDAR_ID',
+      'OOO_RETRY_DELAY_MS'
     ];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     for (const key of keys) delete process.env[key];
@@ -543,12 +546,60 @@ describe('CLI orchestration outcomes', () => {
           }
         });
         assert.equal(status, expected ? 0 : 1);
-        assert.deepEqual(f.read().errors, expected ? [] : ['Fixture programming fault']);
+        const expectedProviderMessage =
+          failed === 'listReclaimEvents'
+            ? 'Could not list Reclaim events for priority update: Fixture provider unavailable; retry.'
+            : 'Failed to set priority for "[TripIt OOO] Conference": Fixture provider unavailable; retry.';
+        assert.deepEqual(f.read().errors, expected ? [expectedProviderMessage] : ['Fixture programming fault']);
         assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
         assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
       });
     }
   }
+
+  it('retries classified Reclaim priority transport failures once', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const events = tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]);
+    const transportFailure = () =>
+      Object.assign(new ReclaimApiError('Fixture priority connection failed; retry.'), { retryable: true });
+    let listAttempts = 0;
+    const list = t.mock.fn(async () => {
+      listAttempts++;
+      if (listAttempts === 1) throw transportFailure();
+      return [{ eventId: 'existing-event', title: '[TripIt OOO] Conference', priority: 'P3' }];
+    });
+    let priorityAttempts = 0;
+    const setPriority = t.mock.fn(async () => {
+      priorityAttempts++;
+      if (priorityAttempts === 1) throw transportFailure();
+    });
+
+    const status = await main(['sync', '--output=json'], {
+      ...f.dependencies,
+      fetchIcalEvents: async () => events,
+      getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'fixture@example.invalid' }),
+      listOooEvents: async () => [
+        {
+          id: 'existing-event',
+          summary: '[TripIt OOO] Conference',
+          startDate: '2024-01-10',
+          endDate: '2024-01-12'
+        }
+      ],
+      listReclaimEvents: list,
+      setEventPriority: setPriority,
+      sendNotification: async () => {}
+    });
+    assert.equal(status, 0, JSON.stringify({ result: f.read(), stderr: f.errors }));
+
+    assert.equal(list.mock.callCount(), 2);
+    assert.equal(setPriority.mock.callCount(), 2);
+    assert.deepEqual(f.read().errors, []);
+    assert.equal(f.read().ooo.prioritySet, 1);
+  });
 
   it('syncs OOO changes, sets priority and sends the completed outcome', async (t) => {
     const f = fixture(t);
@@ -622,5 +673,401 @@ describe('CLI orchestration outcomes', () => {
       createdNames: ['Conference'],
       deletedNames: ['Old trip']
     });
+  });
+
+  it('reconciles a dedicated calendar create-before-delete and uses its Reclaim ID', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const order = [];
+    const listOoo = t.mock.fn(async (_gcal, calendarId) => {
+      if (calendarId === 'dedicated@example.invalid') {
+        return [
+          {
+            id: 'dedicated-old',
+            summary: '[TripIt OOO] Old trip',
+            startDate: '2024-01-02',
+            endDate: '2024-01-03'
+          }
+        ];
+      }
+      return [
+        {
+          id: 'primary-copy',
+          summary: '[TripIt OOO] Conference',
+          startDate: '2024-01-10',
+          endDate: '2024-01-12'
+        }
+      ];
+    });
+    const create = t.mock.fn(async (_gcal, calendarId, event) => {
+      order.push(`create:${calendarId}:${event.summary}`);
+      return 'dedicated-copy';
+    });
+    const remove = t.mock.fn(async (_gcal, calendarId, eventId) => {
+      order.push(`delete:${calendarId}:${eventId}`);
+    });
+    let reclaimCalendarId;
+    const listReclaim = t.mock.fn(async (...args) => {
+      reclaimCalendarId = args[1];
+      return [{ eventId: 'dedicated-copy', title: '[TripIt OOO] Conference', priority: 'P2' }];
+    });
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: listOoo,
+        createOooEvent: create,
+        deleteOooEvent: remove,
+        listReclaimEvents: listReclaim,
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(order, [
+      'create:dedicated@example.invalid:Conference',
+      'delete:dedicated@example.invalid:dedicated-old',
+      'delete:primary@example.invalid:primary-copy'
+    ]);
+    assert.deepEqual(
+      listOoo.mock.calls.map((call) => call.arguments.slice(1)),
+      [
+        ['dedicated@example.invalid', 'America/Chicago', true],
+        ['primary@example.invalid', 'America/Chicago']
+      ]
+    );
+    assert.equal(create.mock.calls[0].arguments[2].dedicated, true);
+    assert.equal(reclaimCalendarId, 2);
+    assert.deepEqual(f.read().ooo, {
+      created: 1,
+      deleted: 2,
+      setToP2: 0,
+      prioritySet: 0,
+      createdNames: ['Conference'],
+      deletedNames: ['Old trip', 'Conference']
+    });
+  });
+
+  it('preserves same-title trip intervals and removes owned primary copies', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const order = [];
+    const remove = t.mock.fn(async (_gcal, calendarId, eventId) => {
+      order.push(`delete:${calendarId}:${eventId}`);
+    });
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () =>
+          tripFeed([
+            { summary: 'Conference', start: '2024-01-10', end: '2024-01-12' },
+            { summary: 'Conference', start: '2024-02-10', end: '2024-02-12' }
+          ]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: async (_gcal, calendarId) =>
+          calendarId === 'dedicated@example.invalid'
+            ? [
+                {
+                  id: 'dedicated-january',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                }
+              ]
+            : [
+                {
+                  id: 'primary-january',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                },
+                {
+                  id: 'primary-february',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-02-10',
+                  endDate: '2024-02-12'
+                },
+                {
+                  id: 'primary-unmatched',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-03-10',
+                  endDate: '2024-03-12'
+                }
+              ],
+        createOooEvent: async (_gcal, calendarId, event) => {
+          order.push(`create:${calendarId}:${event.startDate}`);
+          return 'dedicated-february';
+        },
+        deleteOooEvent: remove,
+        listReclaimEvents: async () => [
+          { eventId: 'dedicated-january', title: '[TripIt OOO] Conference', priority: 'P2' },
+          { eventId: 'dedicated-february', title: '[TripIt OOO] Conference', priority: 'P2' }
+        ],
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(order, [
+      'create:dedicated@example.invalid:2024-02-10',
+      'delete:primary@example.invalid:primary-january',
+      'delete:primary@example.invalid:primary-february',
+      'delete:primary@example.invalid:primary-unmatched'
+    ]);
+    assert.deepEqual(
+      remove.mock.calls.map((call) => call.arguments[2]),
+      ['primary-january', 'primary-february', 'primary-unmatched']
+    );
+    assert.deepEqual(f.read().ooo.createdNames, ['Conference']);
+  });
+
+  it('retries priority when only one of two same-title events is initially visible', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    process.env.OOO_RETRY_DELAY_MS = '1';
+    let reclaimLists = 0;
+    const listReclaim = t.mock.fn(async () =>
+      ++reclaimLists === 1
+        ? [{ eventId: 'dedicated-january', title: '[TripIt OOO] Conference', priority: 'P2' }]
+        : [
+            { eventId: 'dedicated-january', title: '[TripIt OOO] Conference', priority: 'P2' },
+            { eventId: 'dedicated-february', title: '[TripIt OOO] Conference', priority: 'P3' }
+          ]
+    );
+    const priority = t.mock.fn(async () => {});
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () =>
+          tripFeed([
+            { summary: 'Conference', start: '2024-01-10', end: '2024-01-12' },
+            { summary: 'Conference', start: '2024-02-10', end: '2024-02-12' }
+          ]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: async (_gcal, calendarId) =>
+          calendarId === 'dedicated@example.invalid'
+            ? [
+                {
+                  id: 'dedicated-january',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                }
+              ]
+            : [],
+        createOooEvent: async () => 'dedicated-february',
+        listReclaimEvents: listReclaim,
+        setEventPriority: priority,
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.equal(listReclaim.mock.callCount(), 2);
+    assert.deepEqual(priority.mock.calls[0].arguments.slice(1), [2, 'dedicated-february', 'P2']);
+    assert.equal(f.read().ooo.prioritySet, 1);
+  });
+
+  it('removes an obsolete primary block after its date-corrected dedicated copy exists', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const create = t.mock.fn(async () => 'unexpected');
+    const remove = t.mock.fn(async () => {});
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: async (_gcal, calendarId) =>
+          calendarId === 'dedicated@example.invalid'
+            ? [
+                {
+                  id: 'dedicated-current',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                }
+              ]
+            : [
+                {
+                  id: 'primary-obsolete',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-09',
+                  endDate: '2024-01-11'
+                }
+              ],
+        createOooEvent: create,
+        deleteOooEvent: remove,
+        listReclaimEvents: async () => [
+          { eventId: 'dedicated-current', title: '[TripIt OOO] Conference', priority: 'P2' }
+        ],
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.equal(create.mock.callCount(), 0);
+    assert.deepEqual(remove.mock.calls[0].arguments.slice(1), ['primary@example.invalid', 'primary-obsolete']);
+  });
+
+  it('does not delete dedicated or primary events when dedicated creation fails', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    process.env.OOO_GOOGLE_CALENDAR_ID = 'dedicated@example.invalid';
+    const remove = t.mock.fn(async () => {});
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: async (_gcal, calendarId) =>
+          calendarId === 'dedicated@example.invalid'
+            ? [
+                {
+                  id: 'dedicated-old',
+                  summary: '[TripIt OOO] Old trip',
+                  startDate: '2024-01-02',
+                  endDate: '2024-01-03'
+                }
+              ]
+            : [
+                {
+                  id: 'primary-copy',
+                  summary: '[TripIt OOO] Conference',
+                  startDate: '2024-01-10',
+                  endDate: '2024-01-12'
+                }
+              ],
+        createOooEvent: async () => {
+          throw new Error('Fixture dedicated create failed');
+        },
+        deleteOooEvent: remove
+      }),
+      1
+    );
+
+    assert.deepEqual(f.read().errors, ['Fixture dedicated create failed']);
+    assert.equal(remove.mock.callCount(), 0);
+  });
+
+  it('keeps a connected dedicated calendar ID out of text-mode output', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const privateCalendarId = 'PRIVATE_CALENDAR_ID_SENTINEL@example.invalid';
+    process.env.OOO_GOOGLE_CALENDAR_ID = privateCalendarId;
+    const listOoo = t.mock.fn(async (_gcal, calendarId) =>
+      calendarId === privateCalendarId
+        ? [
+            {
+              id: 'dedicated-current',
+              summary: '[TripIt OOO] Conference',
+              startDate: '2024-01-10',
+              endDate: '2024-01-12'
+            }
+          ]
+        : []
+    );
+
+    assert.equal(
+      await main(['sync'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: async () => 2,
+        listOooEvents: listOoo,
+        listReclaimEvents: async () => [
+          { eventId: 'dedicated-current', title: '[TripIt OOO] Conference', priority: 'P2' }
+        ],
+        sendNotification: async () => {}
+      }),
+      0
+    );
+
+    assert.deepEqual(listOoo.mock.calls[0].arguments.slice(1), [privateCalendarId, 'America/Chicago', true]);
+    assert.equal(f.output.join('\n').includes(privateCalendarId), false);
+    assert.equal(f.errors.join('\n').includes(privateCalendarId), false);
+  });
+
+  it('leaves primary copies intact when the dedicated calendar is unresolved in Reclaim', async (t) => {
+    const f = fixture(t);
+    process.env.GOOGLE_CLIENT_ID = 'fixture-client';
+    process.env.GOOGLE_CLIENT_SECRET = 'fixture-secret';
+    process.env.GOOGLE_REFRESH_TOKEN = 'fixture-refresh';
+    const privateCalendarId = 'PRIVATE_CALENDAR_ID_SENTINEL@example.invalid';
+    process.env.OOO_GOOGLE_CALENDAR_ID = privateCalendarId;
+    let resolvedGoogleCalendarId;
+    const resolve = t.mock.fn(async (...args) => {
+      resolvedGoogleCalendarId = args[1];
+      return null;
+    });
+
+    assert.equal(
+      await main(['sync', '--output=json'], {
+        ...f.dependencies,
+        fetchIcalEvents: async () => tripFeed([{ summary: 'Conference', start: '2024-01-10', end: '2024-01-12' }]),
+        getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
+        getReclaimCalendarId: resolve
+      }),
+      0
+    );
+
+    assert.equal(resolvedGoogleCalendarId, privateCalendarId);
+    assert.equal(f.dependencies.listOooEvents.mock.callCount(), 0);
+    assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
+    assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
+    const result = f.read();
+    assert.deepEqual(result.errors, ['Dedicated Google Calendar is not connected in Reclaim; connect it and retry.']);
+    assert.equal(f.output.join('\n').includes(privateCalendarId), false);
+    assert.equal(f.errors.join('\n').includes(privateCalendarId), false);
+    assert.equal(
+      result.errors.some((error) => error.includes(privateCalendarId)),
+      false
+    );
+    assert.deepEqual(result.ooo, {
+      created: 0,
+      deleted: 0,
+      setToP2: 0,
+      prioritySet: 0,
+      createdNames: [],
+      deletedNames: []
+    });
+  });
+});
+
+describe('Docker scheduled execution', () => {
+  it('keeps the dedicated OOO calendar configured for cron runs', () => {
+    const entrypoint = readFileSync(fileURLToPath(new URL('entrypoint.sh', import.meta.url)), 'utf8');
+    const dockerfile = readFileSync(fileURLToPath(new URL('Dockerfile', import.meta.url)), 'utf8');
+
+    assert.match(entrypoint, /OOO_GOOGLE_CALENDAR_ID="\$OOO_GOOGLE_CALENDAR_ID"/);
+    assert.match(dockerfile, /^ENV OOO_GOOGLE_CALENDAR_ID=""$/m);
+    assert.equal(spawnSync('sh', ['-n', fileURLToPath(new URL('entrypoint.sh', import.meta.url))]).status, 0);
   });
 });

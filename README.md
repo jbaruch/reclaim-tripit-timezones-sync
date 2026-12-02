@@ -139,7 +139,7 @@ The agent downloads and installs the sync tool on first use — no pre-configura
 
 ## OOO calendar blocks (optional)
 
-Automatically creates Google Calendar Out-of-Office events for every future TripIt trip and sets their Reclaim priority to P2 (high) instead of the default P1 (critical).
+Automatically creates Google Calendar blocks for every future TripIt trip and sets their Reclaim priority to P2 (high) instead of the default P1 (critical). By default these are native Out-of-Office events on the primary calendar. Set `OOO_GOOGLE_CALENDAR_ID` to use regular opaque events on a dedicated calendar instead.
 
 ### Why you'd want this
 
@@ -185,6 +185,17 @@ Use case: you're traveling but technically reachable. You want a booking link th
 
 The feature auto-activates when all three are present. If any are missing, OOO sync is silently skipped.
 
+### Dedicated calendar setup
+
+1. Create a separate Google Calendar and copy its **Calendar ID** from Google Calendar settings.
+2. In Reclaim → **Calendars**, add that calendar under **Connected calendars that affect your availability**.
+3. Add a Reclaim Calendar Sync from the dedicated calendar to the work calendar and configure it to show events as **Busy**.
+4. Set `OOO_GOOGLE_CALENDAR_ID` to the copied Google Calendar ID.
+5. Run the sync. It creates the dedicated copies before removing matching `[TripIt OOO]` events from the primary calendar; if creation fails or Reclaim cannot resolve the connected calendar, the primary copies remain.
+6. Untick the dedicated calendar in the phone calendar app to hide the trip blocks there.
+
+Priority updates for events on a connected non-primary calendar have not been verified against a live Reclaim account. Check the first sync's `setToP2`/`prioritySet` count and confirm the events show as P2 in Reclaim. Until that is confirmed, a Critical scheduling link may still treat these blocks as P1 and refuse to book over them.
+
 ### How it works
 
 On each sync run (after timezone sync):
@@ -194,7 +205,7 @@ On each sync run (after timezone sync):
 4. Searches Reclaim for the synced OOO events and sets their priority to P2
 5. If Reclaim hasn't synced the new Google Calendar events yet, the next run catches them
 
-The events show up in Google Calendar as proper OOO events with `autoDeclineMode: declineNone` — they mark your calendar as out-of-office without auto-declining meeting invites.
+With no dedicated calendar configured, the events are native Google OOO events with `autoDeclineMode: declineNone`. Dedicated-calendar events are regular opaque events because secondary calendars do not support Google's OOO event type. Google free/busy lookups for the personal address itself only count the primary calendar, so the dedicated blocks depend on the configured Reclaim connection and work-calendar sync to expose busy time.
 
 ## Ignoring trips (optional)
 
@@ -262,6 +273,7 @@ When configured, you'll receive a message listing the new timezone overrides whe
 | `GOOGLE_CLIENT_ID` | No | Google OAuth2 client ID (enables OOO blocks; ignored for auth under OneCLI) |
 | `GOOGLE_CLIENT_SECRET` | No | Google OAuth2 client secret |
 | `GOOGLE_REFRESH_TOKEN` | No | Google OAuth2 refresh token |
+| `OOO_GOOGLE_CALENDAR_ID` | No | Google Calendar ID for a dedicated OOO calendar. Unset keeps native OOO events on the primary calendar |
 | `TRIPIT_IGNORE_TRIPS` | No | Comma-separated trip names to ignore (case-insensitive substring match) |
 | `TRIPIT_IGNORE_KEYWORDS` | No | Comma-separated keywords — any trip whose name contains one matches |
 | `ONECLI_URL` | No | Set by `onecli run`. Gates proxy routing + placeholder-credential mode. Do not set by hand unless you also provide `HTTPS_PROXY` |

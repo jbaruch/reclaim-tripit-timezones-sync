@@ -80,7 +80,7 @@ The skill checks for the library and downloads it on first use — no pre-baking
 ```bash
 if [ ! -f /opt/tripit-reclaim/sync.mjs ]; then
   mkdir -p /opt/tripit-reclaim
-  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.3.5.tar.gz \
+  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.3.6.tar.gz \
     | tar xz --strip-components=1 -C /opt/tripit-reclaim
   cd /opt/tripit-reclaim && npm ci --omit=dev
 fi
@@ -97,25 +97,25 @@ node /opt/tripit-reclaim/sync.mjs sync --output=json
 
 The script outputs **a single JSON object** on stdout when `--output=json` is set (the default text mode is reserved for human eyes). The skill parses the JSON and decides what to surface. Key fields to inspect:
 
-**No-changes run** — `noChanges: true` and either `ooo` is `null` (Google Calendar not configured, or dry-run) or all of `ooo.created`/`ooo.deleted`/`ooo.setToP2` are 0. Stay silent, send nothing.
+**No-changes run** — `noChanges: true`, empty `errors` and `conflicts`, and either `ooo` is `null` (Google Calendar not configured, or dry-run) or all of `ooo.created`/`ooo.deleted`/`ooo.setToP2` are 0. Stay silent, send nothing.
 
 **Changes detected** — `noChanges: false`. The JSON carries:
 - `timezoneChanges[]` — array of `{action: 'create'|'delete', timezone, from, to}` entries.
 - `segments[]` — full deduplicated post-sync segment list (`{timezone, from, to, label}`), useful for showing the resulting timeline.
 - `ooo` — `{created, deleted, setToP2}` counts when Google Calendar is configured; `null` otherwise.
 - `conflicts[]` — overlap warnings as `{trip1, trip2, overlap}` for any cross-trip date conflict.
-- `errors[]` — populated only on fatal failure (missing env var or thrown exception). On fatal failure the script still prints the JSON to stdout (with `errors[]` populated), then writes `FATAL ERROR: <message>` to stderr, then exits non-zero. Consumers should always parse the JSON first; check `errors[]` to detect failure rather than relying on stderr.
+- `errors[]` — populated for operator-actionable setup/provider failures. Recoverable OOO priority failures keep a zero exit status so the next sync can retry; fatal failures also write `FATAL ERROR: <message>` to stderr and exit non-zero. Consumers should always parse the JSON first.
 
 Summarize what changed: new timezone segments, OOO blocks created/deleted, P2 priorities set.
 
 **Overlapping trips** — `conflicts[]` is non-empty. Each entry names both trips and the overlap boundary date. Flag these as a warning in the output — they produce potentially conflicting timezone segments.
 
-**Errors** — `errors[]` non-empty signals fatal failure. The script emits the JSON to stdout first (with `errors[]` populated), then prints `FATAL ERROR: <message>` to stderr, then exits non-zero. Missing env vars (`Missing TRIPIT_ICAL_URL environment variable`) follow the same pattern.
+**Errors** — `errors[]` non-empty always requires a report. A zero exit status means the completed sync retained a recoverable setup/provider error for the next run; a non-zero exit is fatal. Fatal runs emit JSON first, then print `FATAL ERROR: <message>` to stderr. Missing environment variables follow the fatal pattern.
 
 **Dry-run mode** sets `mode: 'dry-run'` in the JSON. No `timezoneChanges` or `ooo` activity is reported because nothing was written. Useful for onboarding/credential verification.
 
 Apply filtering logic:
-- `noChanges: true` and OOO counts all zero → silent (send nothing)
+- `noChanges: true`, empty `errors`/`conflicts`, and OOO counts all zero → silent (send nothing)
 - Changes detected → summarize what changed (`timezoneChanges`, `ooo`)
 - `conflicts[]` non-empty → flag with warning; include trip names and conflicting dates
 - `errors[]` non-empty / non-zero exit → report with context

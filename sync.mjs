@@ -27,6 +27,7 @@ import {
   clearAllEntries,
   createEntry,
   getPrimaryCalendar,
+  getReclaimCalendarId,
   listReclaimEvents,
   setEventPriority,
   ReclaimApiError
@@ -52,6 +53,7 @@ const runtimeDependencies = {
   clearAllEntries,
   createEntry,
   getPrimaryCalendar,
+  getReclaimCalendarId,
   listReclaimEvents,
   setEventPriority,
   listOooEvents,
@@ -74,6 +76,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     clearAllEntries,
     createEntry,
     getPrimaryCalendar,
+    getReclaimCalendarId,
     listReclaimEvents,
     setEventPriority,
     listOooEvents,
@@ -350,7 +353,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       } else {
         console.log('\n── OOO Calendar Blocks ──');
         try {
-          oooStats = await syncOooEvents(client, gcal, futureTrips, homeTz);
+          oooStats = await syncOooEvents(client, gcal, futureTrips, homeTz, result.errors);
         } catch (err) {
           // Surface OneCLI Google-connection misconfig clearly (gateway 401
           // when the built-in Google Calendar connection isn't authorized).
@@ -409,66 +412,117 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
   /**
    * Sync OOO events: create missing, delete stale, set Reclaim priority to P2.
    */
-  async function syncOooEvents(reclaimClient, gcal, futureTrips, homeTz) {
+  async function syncOooEvents(reclaimClient, gcal, futureTrips, homeTz, errors) {
     const stats = { created: 0, deleted: 0, prioritySet: 0, createdNames: [], deletedNames: [] };
 
-    // Get Reclaim primary calendar for the Google Calendar ID and Reclaim calendar ID
-    const { calendarId, googleCalendarId } = await getPrimaryCalendar(reclaimClient);
-    if (!googleCalendarId) {
+    const primary = await getPrimaryCalendar(reclaimClient);
+    if (!primary.googleCalendarId) {
       console.log('  WARNING: Could not determine Google Calendar ID from Reclaim');
       return stats;
     }
-    console.log(`  Reclaim calendar: ${calendarId}, Google Calendar: ${googleCalendarId}`);
+    const dedicatedGoogleCalendarId = process.env.OOO_GOOGLE_CALENDAR_ID?.trim();
+    const googleCalendarId = dedicatedGoogleCalendarId || primary.googleCalendarId;
+    const dedicated = Boolean(dedicatedGoogleCalendarId);
+    const calendarId = dedicated
+      ? await getReclaimCalendarId(reclaimClient, dedicatedGoogleCalendarId)
+      : primary.calendarId;
+    if (calendarId == null) {
+      const message = 'Dedicated Google Calendar is not connected in Reclaim; connect it and retry.';
+      console.log(`  WARNING: ${message}`);
+      errors.push(message);
+      return stats;
+    }
+    if (dedicated) {
+      console.log('  Using dedicated Google Calendar for OOO events');
+    } else {
+      console.log(`  Reclaim calendar: ${calendarId}, Google Calendar: ${googleCalendarId}`);
+    }
 
     // List existing OOO events in Google Calendar
-    const existingOoo = await listOooEvents(gcal, googleCalendarId, homeTz);
+    const existingOoo = dedicated
+      ? await listOooEvents(gcal, googleCalendarId, homeTz, true)
+      : await listOooEvents(gcal, googleCalendarId, homeTz);
     console.log(`  Existing OOO events: ${existingOoo.length}`);
+    const primaryOoo = dedicated ? await listOooEvents(gcal, primary.googleCalendarId, homeTz) : [];
 
-    // Build a map of desired OOO events keyed by trip summary
-    const desiredByName = new Map();
+    const identity = (name, event) => JSON.stringify([name, event.startDate, event.endDate]);
+
+    // Keep same-title trips distinct when their date ranges differ.
+    const desiredByIdentity = new Map();
     for (const trip of futureTrips) {
-      desiredByName.set(trip.summary, trip);
+      desiredByIdentity.set(identity(trip.summary, trip), [trip.summary, trip]);
     }
 
-    // Build a map of existing OOO events keyed by trip summary (strip prefix)
-    const existingByName = new Map();
+    const existingIdentities = new Set();
     for (const ev of existingOoo) {
       const name = ev.summary.replace(OOO_PREFIX, '');
-      existingByName.set(name, ev);
+      existingIdentities.add(identity(name, ev));
     }
 
-    // Delete stale OOO events (exist in GCal but no matching future trip, or dates changed)
-    for (const [name, ev] of existingByName) {
-      const desired = desiredByName.get(name);
-      if (!desired || desired.startDate !== ev.startDate || desired.endDate !== ev.endDate) {
+    // Identify stale and missing events before mutating either calendar.
+    const stale = [];
+    for (const ev of existingOoo) {
+      const name = ev.summary.replace(OOO_PREFIX, '');
+      if (!desiredByIdentity.has(identity(name, ev))) stale.push([name, ev]);
+    }
+
+    const missing = [];
+    for (const [eventIdentity, desired] of desiredByIdentity) {
+      if (!existingIdentities.has(eventIdentity)) missing.push(desired);
+    }
+
+    if (dedicated) {
+      // Finish every create before any delete so failed creation leaves the
+      // primary calendar's busy blocks intact.
+      for (const [name, trip] of missing) {
+        console.log(`  Creating: ${OOO_PREFIX}${name}  ${trip.startDate} → ${trip.endDate}`);
+        await createOooEvent(gcal, googleCalendarId, {
+          summary: name,
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+          timeZone: homeTz,
+          dedicated
+        });
+        stats.created++;
+        stats.createdNames.push(name);
+      }
+      for (const [name, ev] of stale) {
         console.log(`  Deleting stale: ${ev.summary}`);
         await deleteOooEvent(gcal, googleCalendarId, ev.id);
         stats.deleted++;
         stats.deletedNames.push(name);
-        existingByName.delete(name);
       }
-    }
-
-    // Create missing OOO events
-    const createdEventIds = [];
-    for (const [name, trip] of desiredByName) {
-      if (existingByName.has(name)) continue;
-
-      console.log(`  Creating: ${OOO_PREFIX}${name}  ${trip.startDate} → ${trip.endDate}`);
-      const eventId = await createOooEvent(gcal, googleCalendarId, {
-        summary: name,
-        startDate: trip.startDate,
-        endDate: trip.endDate,
-        timeZone: homeTz
-      });
-      createdEventIds.push(eventId);
-      stats.created++;
-      stats.createdNames.push(name);
+      for (const ev of primaryOoo) {
+        const name = ev.summary.replace(OOO_PREFIX, '');
+        console.log(`  Deleting migrated primary event: ${ev.summary}`);
+        await deleteOooEvent(gcal, primary.googleCalendarId, ev.id);
+        stats.deleted++;
+        stats.deletedNames.push(name);
+      }
+    } else {
+      // Preserve the established primary-calendar reconciliation order.
+      for (const [name, ev] of stale) {
+        console.log(`  Deleting stale: ${ev.summary}`);
+        await deleteOooEvent(gcal, googleCalendarId, ev.id);
+        stats.deleted++;
+        stats.deletedNames.push(name);
+      }
+      for (const [name, trip] of missing) {
+        console.log(`  Creating: ${OOO_PREFIX}${name}  ${trip.startDate} → ${trip.endDate}`);
+        await createOooEvent(gcal, googleCalendarId, {
+          summary: name,
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+          timeZone: homeTz
+        });
+        stats.created++;
+        stats.createdNames.push(name);
+      }
     }
 
     // Set Reclaim priority to P2 for OOO events
     // Search Reclaim for our OOO events and set priority
-    const pendingPriority = await setOooPriorities(reclaimClient, calendarId, futureTrips, stats);
+    const pendingPriority = await setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors);
 
     // If we just created events and Reclaim hasn't synced them yet, retry in 10 minutes
     if (stats.created > 0 && pendingPriority > 0) {
@@ -477,7 +531,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         `  ${pendingPriority} new event(s) not yet in Reclaim — retrying priority in ${RETRY_DELAY_MS / 1000}s...`
       );
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      await setOooPriorities(reclaimClient, calendarId, futureTrips, stats);
+      await setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors);
     }
 
     console.log(`  OOO sync: ${stats.created} created, ${stats.deleted} deleted, ${stats.prioritySet} set to P2`);
@@ -486,16 +540,24 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
 
   /**
    * Find OOO events in Reclaim and set their priority to P2.
-   * Returns the number of expected events that weren't found (still pending Reclaim sync).
+   * Returns the number of expected events that weren't found; provider failures
+   * are reported through errors and left for the next sync.
    */
-  async function setOooPriorities(reclaimClient, calendarId, futureTrips, stats) {
+  async function setOooPriorities(reclaimClient, calendarId, futureTrips, stats, errors) {
     if (futureTrips.length === 0) return 0;
 
     const earliest = futureTrips.reduce((min, t) => (t.startDate < min ? t.startDate : min), futureTrips[0].startDate);
     const latest = futureTrips.reduce((max, t) => (t.endDate > max ? t.endDate : max), futureTrips[0].endDate);
 
     try {
-      const reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      let reclaimEvents;
+      try {
+        reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      } catch (err) {
+        if (!(err instanceof ReclaimApiError) || !err.retryable) throw err;
+        console.log(`  WARNING: ${err.message} Retrying once.`);
+        reclaimEvents = await listReclaimEvents(reclaimClient, calendarId, earliest, latest);
+      }
 
       const oooEvents = (reclaimEvents || []).filter((e) => e.title?.startsWith(OOO_PREFIX));
 
@@ -508,18 +570,43 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           stats.prioritySet++;
         } catch (err) {
           if (!(err instanceof ReclaimApiError)) throw err;
-          console.log(`  WARNING: Failed to set priority for "${ev.title}": ${err.message}`);
+          let finalError = err;
+          if (err.retryable) {
+            console.log(`  WARNING: ${err.message} Retrying once.`);
+            try {
+              await setEventPriority(reclaimClient, calendarId, ev.eventId, 'P2');
+              stats.prioritySet++;
+              continue;
+            } catch (retryError) {
+              if (!(retryError instanceof ReclaimApiError)) throw retryError;
+              finalError = retryError;
+            }
+          }
+          const message = `Failed to set priority for "${ev.title}": ${finalError.message}`;
+          console.log(`  WARNING: ${message}`);
+          errors.push(message);
         }
       }
 
       // How many trips don't have a matching Reclaim event yet?
-      const foundNames = new Set(oooEvents.map((e) => e.title));
-      const missing = futureTrips.filter((t) => !foundNames.has(`${OOO_PREFIX}${t.summary}`));
+      const foundCounts = new Map();
+      for (const event of oooEvents) {
+        foundCounts.set(event.title, (foundCounts.get(event.title) || 0) + 1);
+      }
+      const missing = futureTrips.filter((trip) => {
+        const title = `${OOO_PREFIX}${trip.summary}`;
+        const count = foundCounts.get(title) || 0;
+        if (count === 0) return true;
+        foundCounts.set(title, count - 1);
+        return false;
+      });
       return missing.length;
     } catch (err) {
       if (!(err instanceof ReclaimApiError)) throw err;
-      console.log(`  WARNING: Could not list Reclaim events for priority update: ${err.message}`);
-      return futureTrips.length;
+      const message = `Could not list Reclaim events for priority update: ${err.message}`;
+      console.log(`  WARNING: ${message}`);
+      errors.push(message);
+      return 0;
     }
   }
 }
