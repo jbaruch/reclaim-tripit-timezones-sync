@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Keep the supported floor and NanoClaw agent version pinned.
+        # Update the floor when package.json engines changes.
+        # Update Node 24 whenever the NanoClaw agent image changes.
         node-version: ['22.19.0', '24.23.0']
         include:
           # Renovate tracks this separate Docker-aligned version.
