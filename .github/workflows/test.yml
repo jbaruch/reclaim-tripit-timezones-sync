@@ -13,11 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Update the floor when package.json engines changes.
-        # Update Node 24 whenever the NanoClaw agent image changes.
-        node-version: ['22.19.0', '24.23.0']
         include:
-          # Renovate tracks this separate Docker-aligned version.
+          # Keep this job on the floor declared in package.json.
+          - node-version: '22.19.0'
+          # Keep this job aligned with the NanoClaw agent image.
+          - node-version: '24.23.0'
+          # Keep this job aligned with the Docker image.
           - node-version: '26.14.0'
     env:
       SHELLCHECK_VERSION: v0.11.0
