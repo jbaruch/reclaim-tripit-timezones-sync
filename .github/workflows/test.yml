@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           # Keep this job on the floor declared in package.json.
-          - node-version: '22.19.0'
+          - node-version: '22.23.5'
           # Keep this job aligned with the NanoClaw agent image.
           - node-version: '24.23.0'
           # Keep this job aligned with the Docker image.
