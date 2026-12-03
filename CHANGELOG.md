@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 — 2026-12-03
+
+- Require stable Node.js 26.0.0 or later for the CLI and plugin installer.
+  CI runs a single pinned Node 26 job. The Docker image remains digest-pinned.
+
 ## 0.4.2 — 2026-12-02
 
 - Update googleapis to 190, optional AWS SNS to 3.1184.0, and node-ical to
