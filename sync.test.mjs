@@ -1276,7 +1276,7 @@ describe('CLI orchestration outcomes', () => {
   });
 
   it('creates fixed-offset winter boundaries without IANA fields and retains them when they end mid-sync', async (t) => {
-    t.mock.timers.setTime(Date.parse('2026-12-01T00:00:00Z'));
+    t.mock.timers.setTime(Date.parse('2026-11-01T00:00:00Z'));
     useDedicatedCalendar();
     const events = [];
     const calendar = googleCalendar(events);
@@ -1289,13 +1289,13 @@ describe('CLI orchestration outcomes', () => {
             tripFeed([
               {
                 summary: 'Winter offset only',
-                start: '2026-12-10',
-                end: '2026-12-11',
+                start: '2026-11-10',
+                end: '2026-11-11',
                 tripId: '104',
                 flights: [
                   {
                     summary: 'AA1 QZX to QXZ',
-                    departs: '2026-12-10T18:00:00Z',
+                    departs: '2026-11-10T18:00:00Z',
                     departure: '12:00 PM CST',
                     arrival: '3:30 PM EST',
                     arrive: 'Unknown (QXZ)'
@@ -1323,10 +1323,10 @@ describe('CLI orchestration outcomes', () => {
 
     assert.equal((await run()).created, 1);
     const [kept] = events;
-    assert.deepEqual(kept.start, { dateTime: '2026-12-10T15:00:00.000Z' });
-    assert.deepEqual(kept.end, { dateTime: '2026-12-10T22:00:00.000Z' });
-    t.mock.timers.setTime(Date.parse('2026-12-10T21:59:59Z'));
-    const second = await run('2026-12-10T22:00:01Z');
+    assert.deepEqual(kept.start, { dateTime: '2026-11-10T15:00:00.000Z' });
+    assert.deepEqual(kept.end, { dateTime: '2026-11-10T22:00:00.000Z' });
+    t.mock.timers.setTime(Date.parse('2026-11-10T21:59:59Z'));
+    const second = await run('2026-11-10T22:00:01Z');
     assert.equal(second.created, 0);
     assert.equal(second.deleted, 0);
     assert.deepEqual(events, [kept]);
@@ -1435,13 +1435,13 @@ describe('CLI orchestration outcomes', () => {
     const f = fixture(t);
     const detroitTrip = {
       summary: 'Detroit',
-      start: '2026-12-10',
-      end: '2026-12-11',
+      start: '2026-11-10',
+      end: '2026-11-11',
       tripId: '400',
       flights: [
         {
           summary: 'DL1 BNA to DTW',
-          departs: '2026-12-10T20:25:00Z',
+          departs: '2026-11-10T20:25:00Z',
           departure: '2:25 PM CST',
           arrival: '5:02 PM EST',
           arrive: 'Detroit (DTW)'
@@ -1468,7 +1468,7 @@ describe('CLI orchestration outcomes', () => {
     );
     assert.match(
       output,
-      /\[TripIt OOO\] Detroit {2}2026-12-10T17:25:00\.000Z → 2026-12-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2:25 PM CST 2026-12-10; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-12-10\)/
+      /\[TripIt OOO\] Detroit {2}2026-11-10T17:25:00\.000Z → 2026-11-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2:25 PM CST 2026-11-10; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-11-10\)/
     );
   });
 
