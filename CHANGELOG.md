@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 — 2026-12-02
+
+- Update googleapis to 190, optional AWS SNS to 3.1184.0, and node-ical to
+  0.27.7. Verify that TripIt feed requests go directly to the origin without
+  OneCLI and continue to use the gateway when OneCLI is enabled.
+- Run Docker on a digest-pinned Node 26 image. CI covers Node 22, 24, and 26.
+
 ## 0.4.1 — 2026-12-02
 
 - Dedicated Google Calendar trip blocks now start 3 hours before the first
