@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Sync travel timezones from TripIt iCal feed to Reclaim.ai REST API",
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "dry-run": "node sync.mjs dry-run",
@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "22.20.7",
+    "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "globals": "17.15.0",
     "prettier": "3.10.1",

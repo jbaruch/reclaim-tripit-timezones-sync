@@ -1,12 +1,24 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// OneCLI proxy install is deferred until after CLI/output parsing (see
-// installProxyDispatcher() inside the main try). Importing here loads undici
-// but does not install a dispatcher until the explicit call.
-import { installProxyDispatcher } from './lib/proxy.mjs';
+const isCli =
+  process.argv[1] &&
+  fs.existsSync(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
 
-import {
+// Reject unsupported CLI runtimes before loading npm dependencies.
+if (isCli) {
+  const version = /^v([0-9]+)\.[0-9]+\.[0-9]+$/.exec(process.version);
+  if (!version || Number(version[1]) < 26) {
+    fs.writeSync(2, `Node ${process.version} is unsupported — install Node >=26.0.0 and retry sync.mjs.\n`);
+    process.exit(1);
+  }
+}
+
+// Installing the OneCLI dispatcher is deferred until main has parsed its arguments.
+const { installProxyDispatcher } = await import('./lib/proxy.mjs');
+
+const {
   fetchIcalEvents,
   extractTrips,
   extractFlights,
@@ -20,9 +32,9 @@ import {
   deduplicateSegments,
   resolveHomeTimezone,
   filterHomeTimezoneSegments
-} from './lib/tripit.mjs';
+} = await import('./lib/tripit.mjs');
 
-import {
+const {
   createClient,
   listEntries,
   clearAllEntries,
@@ -32,20 +44,13 @@ import {
   listReclaimEvents,
   setEventPriority,
   ReclaimApiError
-} from './lib/reclaim.mjs';
+} = await import('./lib/reclaim.mjs');
 
-import {
-  createGCalClient,
-  oooSkipReason,
-  listOooEvents,
-  createOooEvent,
-  deleteOooEvent,
-  oooDateAt,
-  OOO_PREFIX
-} from './lib/google-calendar.mjs';
+const { createGCalClient, oooSkipReason, listOooEvents, createOooEvent, deleteOooEvent, oooDateAt, OOO_PREFIX } =
+  await import('./lib/google-calendar.mjs');
 
-import { entriesChanged, sendNotification, findOverlaps } from './lib/notify.mjs';
-import { oooResult } from './lib/ooo-result.mjs';
+const { entriesChanged, sendNotification, findOverlaps } = await import('./lib/notify.mjs');
+const { oooResult } = await import('./lib/ooo-result.mjs');
 
 const runtimeDependencies = {
   installProxyDispatcher,
@@ -660,11 +665,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
   }
 }
 
-if (
-  process.argv[1] &&
-  fs.existsSync(process.argv[1]) &&
-  fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))
-) {
+if (isCli) {
   const status = await main();
   // Flush the complete JSON/error payload before terminating any idle HTTP agents.
   process.stdout.write('', () => process.stderr.write('', () => process.exit(status)));

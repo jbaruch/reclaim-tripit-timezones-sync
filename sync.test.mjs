@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,40 @@ import { ReclaimApiError } from './lib/reclaim.mjs';
 import ical from 'node-ical';
 import { tripitFeed as tripFeed } from './lib/tripit-feed.fixture.mjs';
 import { listOooEvents, createOooEvent, deleteOooEvent } from './lib/google-calendar.mjs';
+
+describe('CLI Node version requirement', () => {
+  const cli = fileURLToPath(new URL('sync.mjs', import.meta.url));
+
+  /** @param {string} version */
+  function mockNodeVersion(version) {
+    return `data:text/javascript,Object.defineProperty(process,'version',{value:${JSON.stringify(version)}})`;
+  }
+
+  for (const version of ['v22.23.5', 'v24.23.0', 'v25.9.0', 'v26.0.0-rc.1']) {
+    it(`rejects ${version} before loading runtime dependencies`, (t) => {
+      const dir = mkdtempSync(join(tmpdir(), 'tripit-node-floor-'));
+      t.after(() => rmSync(dir, { recursive: true, force: true }));
+      const standalone = join(dir, 'sync.mjs');
+      copyFileSync(cli, standalone);
+
+      const run = spawnSync(process.execPath, ['--import', mockNodeVersion(version), standalone, '--output=json'], {
+        encoding: 'utf8'
+      });
+      assert.equal(run.status, 1, run.stderr);
+      assert.equal(run.stdout, '');
+      assert.equal(run.stderr, `Node ${version} is unsupported — install Node >=26.0.0 and retry sync.mjs.\n`);
+    });
+  }
+
+  it('accepts v26.0.0 and reaches CLI argument validation', () => {
+    const run = spawnSync(process.execPath, ['--import', mockNodeVersion('v26.0.0'), cli, 'invalid-mode'], {
+      encoding: 'utf8'
+    });
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.stdout, '');
+    assert.match(run.stderr, /^Unknown mode: invalid-mode\n/);
+  });
+});
 
 /** @param {import('node:test').TestContext} t */
 function fixture(t) {
