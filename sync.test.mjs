@@ -801,7 +801,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [
@@ -888,7 +888,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [],
@@ -929,7 +929,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [
@@ -1014,7 +1014,7 @@ describe('CLI orchestration outcomes', () => {
               startDate: '2024-01-10',
               endDate: '2024-01-12',
               startAt: '2024-01-10T06:00:00.000Z',
-              endAt: '2024-01-13T06:00:00.000Z'
+              endAt: '2024-01-12T06:00:00.000Z'
             }
           ]
         : []
@@ -1094,7 +1094,7 @@ describe('CLI orchestration outcomes', () => {
   const londonTrip = {
     summary: 'London',
     start: '2026-06-10',
-    end: '2026-06-15',
+    end: '2026-06-16',
     tripId: '100',
     flights: [
       {
@@ -1114,7 +1114,7 @@ describe('CLI orchestration outcomes', () => {
     ]
   };
   /** @type {import('./lib/tripit-feed.fixture.mjs').FixtureTrip} */
-  const driveTrip = { summary: 'Drive', start: '2026-06-20', end: '2026-06-21', tripId: '300' };
+  const driveTrip = { summary: 'Drive', start: '2026-06-20', end: '2026-06-22', tripId: '300' };
 
   /**
    * In-memory Google Calendar behind the real calendar helpers. Like Google, it lists
@@ -1290,7 +1290,7 @@ describe('CLI orchestration outcomes', () => {
               {
                 summary: 'Winter offset only',
                 start: '2026-12-10',
-                end: '2026-12-10',
+                end: '2026-12-11',
                 tripId: '104',
                 flights: [
                   {
@@ -1359,13 +1359,21 @@ describe('CLI orchestration outcomes', () => {
           await main(['sync', '--output=json'], {
             ...f.dependencies,
             fetchIcalEvents: async () => tripFeed([{ ...londonTrip, flights }]),
+            listEntries: async () => ({
+              entries:
+                itinerary === 'ambiguous arrival offset'
+                  ? []
+                  : [{ id: 1, startDate: '2026-06-10', endDate: '2026-06-16', timezone: 'Europe/London' }],
+              defaultTimezone: 'America/Chicago'
+            }),
             getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
             getReclaimCalendarId: async () => 2,
             ...calendar,
             listReclaimEvents: async () => events.map((e) => ({ eventId: e.id, title: e.summary, priority: 'P2' })),
             sendNotification: async () => {}
           }),
-          0
+          0,
+          JSON.stringify(f.read().errors)
         );
         const result = f.read();
         assert.deepEqual(result.errors, []);
@@ -1428,7 +1436,7 @@ describe('CLI orchestration outcomes', () => {
     const detroitTrip = {
       summary: 'Detroit',
       start: '2026-12-10',
-      end: '2026-12-10',
+      end: '2026-12-11',
       tripId: '400',
       flights: [
         {
@@ -1491,7 +1499,7 @@ describe('CLI orchestration outcomes', () => {
 
     assert.deepEqual(create.mock.calls[0].arguments.slice(1), [
       'primary@example.invalid',
-      { summary: 'London', startDate: '2026-06-10', endDate: '2026-06-15', timeZone: 'America/Chicago' }
+      { summary: 'London', startDate: '2026-06-10', endDate: '2026-06-16', timeZone: 'America/Chicago' }
     ]);
     assert.deepEqual(priority.mock.calls[0].arguments.slice(1), [1, 'by-title', 'P2']);
   });
