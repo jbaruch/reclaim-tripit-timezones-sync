@@ -12,6 +12,7 @@ Process steps in order. Do not skip ahead.
 
 ## Step 1 — Install the runtime
 
+
 ```bash
 bash .tessl/plugins/jbaruch/reclaim-tripit-sync/skills/sync-tripit/scripts/install-sync.sh
 ```

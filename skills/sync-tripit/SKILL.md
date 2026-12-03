@@ -13,6 +13,7 @@ Process steps in order. Do not skip ahead.
 
 ## Step 1 — Ensure the sync library is installed
 
+
 Run from the consumer workspace where Tessl installed this plugin:
 
 ```bash

@@ -36,6 +36,8 @@ Parses your TripIt iCal feed to extract timezones from flights and hotel stays, 
 
 ### Run locally
 
+Use stable Node.js 26.0.0 or later. Node.js 22 and 24 are no longer supported.
+
 ```bash
 npm install
 
@@ -81,6 +83,8 @@ Each segment carries both date-only (`from`/`to`) and ISO 8601 UTC datetime (`fr
 Human-readable output remains the default.
 
 ### Run with Docker
+
+The Docker image includes a digest-pinned Node.js 26 runtime.
 
 Build the image:
 

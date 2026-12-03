@@ -85,7 +85,7 @@ echo 'Fixture npm progress' >&2
 
 describe('shipped sync installer and runner', () => {
   for (const existing of [false, true]) {
-    for (const nodeVersion of ['v20.20.0', 'v22.18.0', 'unknown-version']) {
+    for (const nodeVersion of ['v22.23.5', 'v24.23.0', 'v25.9.0', 'v26.0.0-rc.1', 'unknown-version']) {
       it(`refuses ${nodeVersion} before ${existing ? 'reusing' : 'installing'} a runtime`, (t) => {
         const f = fixture(t);
         if (existing) {
@@ -112,7 +112,7 @@ printf '%s\\n' '${nodeVersion}'
         });
         assert.equal(run.status, 1, run.stderr);
         assert.equal(run.stdout, '');
-        assert.match(run.stderr, /install Node >=22\.19\.0 and retry install-sync\.sh/);
+        assert.match(run.stderr, /install Node >=26\.0\.0 and retry install-sync\.sh/);
         assert.equal(readFileSync(join(f.destination, '.env'), 'utf8'), 'FIXTURE_VALUE=keep-config\n');
         if (existing) assert.equal(readFileSync(join(f.destination, '.sync-runtime.json'), 'utf8'), before);
         else assert.equal(existsSync(join(f.destination, 'sync.mjs')), false);
@@ -129,7 +129,7 @@ printf '%s\\n' '${nodeVersion}'
         `#!/bin/bash
 set -euo pipefail
 if [[ "$1" == '--version' ]]; then
-  printf '%s\\n' 'v22.19.0'
+  printf '%s\\n' 'v26.0.0'
   exit 0
 fi
 exec '${process.execPath}' "$@"
