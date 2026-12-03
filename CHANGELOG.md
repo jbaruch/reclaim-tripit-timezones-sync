@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 — 2026-12-03
+
+- Fix dedicated Calendar trip block ends. Use TripIt's exclusive all-day
+  end date for the midnight fallback and honor return flights on the last
+  trip day. Primary-calendar events and timezone sync are unchanged.
+
 ## 0.4.3 — 2026-12-03
 
 - Require stable Node.js 26.0.0 or later for the CLI and plugin installer.

@@ -801,7 +801,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [
@@ -888,7 +888,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [],
@@ -929,7 +929,7 @@ describe('CLI orchestration outcomes', () => {
                   startDate: '2024-01-10',
                   endDate: '2024-01-12',
                   startAt: '2024-01-10T06:00:00.000Z',
-                  endAt: '2024-01-13T06:00:00.000Z'
+                  endAt: '2024-01-12T06:00:00.000Z'
                 }
               ]
             : [
@@ -1014,7 +1014,7 @@ describe('CLI orchestration outcomes', () => {
               startDate: '2024-01-10',
               endDate: '2024-01-12',
               startAt: '2024-01-10T06:00:00.000Z',
-              endAt: '2024-01-13T06:00:00.000Z'
+              endAt: '2024-01-12T06:00:00.000Z'
             }
           ]
         : []
@@ -1094,7 +1094,7 @@ describe('CLI orchestration outcomes', () => {
   const londonTrip = {
     summary: 'London',
     start: '2026-06-10',
-    end: '2026-06-15',
+    end: '2026-06-16',
     tripId: '100',
     flights: [
       {
@@ -1114,7 +1114,7 @@ describe('CLI orchestration outcomes', () => {
     ]
   };
   /** @type {import('./lib/tripit-feed.fixture.mjs').FixtureTrip} */
-  const driveTrip = { summary: 'Drive', start: '2026-06-20', end: '2026-06-21', tripId: '300' };
+  const driveTrip = { summary: 'Drive', start: '2026-06-20', end: '2026-06-22', tripId: '300' };
 
   /**
    * In-memory Google Calendar behind the real calendar helpers. Like Google, it lists
@@ -1276,7 +1276,7 @@ describe('CLI orchestration outcomes', () => {
   });
 
   it('creates fixed-offset winter boundaries without IANA fields and retains them when they end mid-sync', async (t) => {
-    t.mock.timers.setTime(Date.parse('2026-12-01T00:00:00Z'));
+    t.mock.timers.setTime(Date.parse('2026-11-01T00:00:00Z'));
     useDedicatedCalendar();
     const events = [];
     const calendar = googleCalendar(events);
@@ -1289,13 +1289,13 @@ describe('CLI orchestration outcomes', () => {
             tripFeed([
               {
                 summary: 'Winter offset only',
-                start: '2026-12-10',
-                end: '2026-12-10',
+                start: '2026-11-10',
+                end: '2026-11-11',
                 tripId: '104',
                 flights: [
                   {
                     summary: 'AA1 QZX to QXZ',
-                    departs: '2026-12-10T18:00:00Z',
+                    departs: '2026-11-10T18:00:00Z',
                     departure: '12:00 PM CST',
                     arrival: '3:30 PM EST',
                     arrive: 'Unknown (QXZ)'
@@ -1323,10 +1323,10 @@ describe('CLI orchestration outcomes', () => {
 
     assert.equal((await run()).created, 1);
     const [kept] = events;
-    assert.deepEqual(kept.start, { dateTime: '2026-12-10T15:00:00.000Z' });
-    assert.deepEqual(kept.end, { dateTime: '2026-12-10T22:00:00.000Z' });
-    t.mock.timers.setTime(Date.parse('2026-12-10T21:59:59Z'));
-    const second = await run('2026-12-10T22:00:01Z');
+    assert.deepEqual(kept.start, { dateTime: '2026-11-10T15:00:00.000Z' });
+    assert.deepEqual(kept.end, { dateTime: '2026-11-10T22:00:00.000Z' });
+    t.mock.timers.setTime(Date.parse('2026-11-10T21:59:59Z'));
+    const second = await run('2026-11-10T22:00:01Z');
     assert.equal(second.created, 0);
     assert.equal(second.deleted, 0);
     assert.deepEqual(events, [kept]);
@@ -1359,13 +1359,21 @@ describe('CLI orchestration outcomes', () => {
           await main(['sync', '--output=json'], {
             ...f.dependencies,
             fetchIcalEvents: async () => tripFeed([{ ...londonTrip, flights }]),
+            listEntries: async () => ({
+              entries:
+                itinerary === 'ambiguous arrival offset'
+                  ? []
+                  : [{ id: 1, startDate: '2026-06-10', endDate: '2026-06-16', timezone: 'Europe/London' }],
+              defaultTimezone: 'America/Chicago'
+            }),
             getPrimaryCalendar: async () => ({ calendarId: 1, googleCalendarId: 'primary@example.invalid' }),
             getReclaimCalendarId: async () => 2,
             ...calendar,
             listReclaimEvents: async () => events.map((e) => ({ eventId: e.id, title: e.summary, priority: 'P2' })),
             sendNotification: async () => {}
           }),
-          0
+          0,
+          JSON.stringify(f.read().errors)
         );
         const result = f.read();
         assert.deepEqual(result.errors, []);
@@ -1427,13 +1435,13 @@ describe('CLI orchestration outcomes', () => {
     const f = fixture(t);
     const detroitTrip = {
       summary: 'Detroit',
-      start: '2026-12-10',
-      end: '2026-12-10',
+      start: '2026-11-10',
+      end: '2026-11-11',
       tripId: '400',
       flights: [
         {
           summary: 'DL1 BNA to DTW',
-          departs: '2026-12-10T20:25:00Z',
+          departs: '2026-11-10T20:25:00Z',
           departure: '2:25 PM CST',
           arrival: '5:02 PM EST',
           arrive: 'Detroit (DTW)'
@@ -1460,7 +1468,7 @@ describe('CLI orchestration outcomes', () => {
     );
     assert.match(
       output,
-      /\[TripIt OOO\] Detroit {2}2026-12-10T17:25:00\.000Z → 2026-12-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2:25 PM CST 2026-12-10; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-12-10\)/
+      /\[TripIt OOO\] Detroit {2}2026-11-10T17:25:00\.000Z → 2026-11-10T23:32:00\.000Z {2}\(start 3h before DL1 BNA to DTW departs 2:25 PM CST 2026-11-10; end 90m after DL1 BNA to DTW lands 5:02 PM EST 2026-11-10\)/
     );
   });
 
@@ -1491,7 +1499,7 @@ describe('CLI orchestration outcomes', () => {
 
     assert.deepEqual(create.mock.calls[0].arguments.slice(1), [
       'primary@example.invalid',
-      { summary: 'London', startDate: '2026-06-10', endDate: '2026-06-15', timeZone: 'America/Chicago' }
+      { summary: 'London', startDate: '2026-06-10', endDate: '2026-06-16', timeZone: 'America/Chicago' }
     ]);
     assert.deepEqual(priority.mock.calls[0].arguments.slice(1), [1, 'by-title', 'P2']);
   });
