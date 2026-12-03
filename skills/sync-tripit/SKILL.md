@@ -13,7 +13,6 @@ Process steps in order. Do not skip ahead.
 
 ## Step 1 — Ensure the sync library is installed
 
-The installer requires stable Node.js 26.0.0 or later.
 
 Run from the consumer workspace where Tessl installed this plugin:
 
