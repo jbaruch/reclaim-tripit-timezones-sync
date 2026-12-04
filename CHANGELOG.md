@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5 — 2026-12-04
+
+- Read signed UTC offsets in flight times so those legs can set trip block
+  boundaries and contribute timezone segments. Use destination context for
+  ambiguous arrival labels such as IST in Tel Aviv and India.
+
 ## 0.4.4 — 2026-12-03
 
 - Fix dedicated Calendar trip block ends. Use TripIt's exclusive all-day
