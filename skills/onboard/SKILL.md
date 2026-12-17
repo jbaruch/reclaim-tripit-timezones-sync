@@ -22,7 +22,13 @@ If a skill or script is missing, report which one and finish.
 bash "${SYNC_RECLAIM_TIMEZONES_ROOT}/scripts/install-sync.sh"
 ```
 
-On nonzero exit, report its diagnostic and finish here. On exit 0, proceed immediately to Step 2.
+The installer accepts one optional installation directory (default
+`$HOME/.tripit-reclaim`). It installs or repairs the pinned sync runtime and its
+dependencies, reuses a verified installation, and preserves the existing `.env`.
+On exit 0, stdout contains one JSON object with `status` (`installed` or
+`present`), `path`, and `requestedVersion`. Proceed immediately to Step 2.
+Exit 2 indicates invalid arguments. Other nonzero exits indicate a setup or
+installation failure. On nonzero exit, report its diagnostic and finish here.
 
 ## Step 2 — Configure credentials
 
@@ -37,8 +43,12 @@ On exit 0, proceed immediately to Step 3. On other failures, report its safe dia
 ## Step 3 — Check requested features
 
 Use the returned feature flags and the request to identify optional settings.
-Read [configuration.md](references/configuration.md) under `ONBOARD_ROOT` for
-setup inputs and output contracts.
+Read `references/configuration.md` under the resolved `ONBOARD_ROOT` for setup
+inputs and output contracts. Its repo-relative path is
+
+```text
+skills/onboard/references/configuration.md
+```
 
 Keep optional features optional. Under OneCLI, use its Calendar connection; do not request local Google OAuth values. After a requested change, rerun Step 2. Otherwise proceed immediately to Step 4.
 
