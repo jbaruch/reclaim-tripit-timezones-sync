@@ -27,9 +27,11 @@ The installer accepts one optional installation directory (default
 dependencies, reuses a verified installation, and preserves the existing `.env`.
 On exit 0, stdout contains one JSON object with `status` (`installed` or
 `present`), `path`, and `requestedVersion`. Proceed immediately to Step 2.
-Exit 2 means invalid arguments. Any other nonzero exit means a download,
-extract or install failure. On any nonzero exit, report its stderr diagnostic
-and finish here.
+Exit 2 means invalid arguments. Exit 3 means the installed runtime could not
+be verified. Exit 4 means the installed runtime has a newer schema than this
+plugin: tell the operator to update the reclaim-tripit-sync plugin. Any other
+nonzero exit means a download, extract or install failure. On any nonzero exit,
+report its stderr diagnostic and finish here.
 
 ## Step 2 — Configure credentials
 

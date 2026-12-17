@@ -3,7 +3,9 @@
 # Usage: bash install-sync.sh [installation-directory]
 # Default directory: $HOME/.tripit-reclaim. Operator-owned .env is kept.
 # Stdout: one JSON object {status: installed|present, path, requestedVersion}.
-# Exit 0: ready; 2: bad arguments; other nonzero: download/extract/install failed.
+# Exit 0: ready; 2: bad arguments; 3: runtime verification failed;
+# 4: installed runtime schema is newer (update the plugin);
+# other nonzero: download/extract/install failed.
 # Dependencies: bash, Node >=26.0.0; curl, tar, npm only for installation/repair.
 # No credentials are read or printed.
 set -euo pipefail
