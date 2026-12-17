@@ -63,7 +63,7 @@
 ### Tile identity
 
 - **Tile name:** `jbaruch/tripit-reclaim`
-- **Primary skill:** `sync-tripit`
+- **Primary skill:** `sync-reclaim-timezones`
 - **Generic:** Any Claude agent (NanoClaw, Desktop Claude, etc.) can install and use this tile
 - **Key principle:** The sync itself is fully deterministic — no stochastic/LLM behavior in the actual sync. The script runs, produces human-readable text output, done. AI is used only to interpret and present results.
 
@@ -80,14 +80,14 @@ The skill checks for the library and downloads it on first use — no pre-baking
 ```bash
 if [ ! -f /opt/tripit-reclaim/sync.mjs ]; then
   mkdir -p /opt/tripit-reclaim
-  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.4.5.tar.gz \
+  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.4.6.tar.gz \
     | tar xz --strip-components=1 -C /opt/tripit-reclaim
   cd /opt/tripit-reclaim && npm ci --omit=dev
 fi
 node /opt/tripit-reclaim/sync.mjs sync --output=json
 ```
 
-### `sync-tripit` skill — architecture
+### `sync-reclaim-timezones` skill — architecture
 
 **Step 1: Run the script (deterministic)**
 - Check if `/opt/tripit-reclaim/sync.mjs` exists; if not, download + install (see above)
@@ -122,7 +122,7 @@ Apply filtering logic:
 
 **The skill is channel-agnostic** — it produces output, the calling agent decides how to present it.
 
-**Skill file location in tile:** `skills/sync-tripit.md`
+**Skill file location in tile:** `skills/sync-reclaim-timezones.md`
 
 ---
 
@@ -224,7 +224,7 @@ tessl install jbaruch/tripit-reclaim
 /workspace/project/tiles/tripit-reclaim/
   tile.json                        # Tile manifest: name, env var declarations, skills
   skills/
-    sync-tripit/SKILL.md           # sync-tripit skill definition
+    sync-reclaim-timezones/SKILL.md           # sync-reclaim-timezones skill definition
     onboard/SKILL.md               # Onboarding skill definition
   rules/
     tripit-reclaim.md              # Always-on rule: never implement sync logic yourself
@@ -318,7 +318,7 @@ Based on `nanoclaw-core`'s `tile.json`, the manifest format is:
 {
   "name": "jbaruch/tripit-reclaim",
   "version": "0.1.0",
-  "summary": "Syncs TripIt travel itineraries to Reclaim.ai timezone segments and Google Calendar OOO blocks. Provides sync-tripit skill (run sync, interpret output) and onboard skill (guided credential setup).",
+  "summary": "Syncs TripIt travel itineraries to Reclaim.ai timezone segments and Google Calendar OOO blocks. Provides sync-reclaim-timezones skill (run sync, interpret output) and onboard skill (guided credential setup).",
   "private": false,
   "rules": {
     "tripit-reclaim": {
@@ -326,8 +326,8 @@ Based on `nanoclaw-core`'s `tile.json`, the manifest format is:
     }
   },
   "skills": {
-    "sync-tripit": {
-      "path": "skills/sync-tripit/SKILL.md"
+    "sync-reclaim-timezones": {
+      "path": "skills/sync-reclaim-timezones/SKILL.md"
     },
     "onboard-tripit-reclaim": {
       "path": "skills/onboard/SKILL.md"
@@ -361,14 +361,14 @@ Based on `nanoclaw-core`'s `tile.json`, the manifest format is:
 
 **Mandatory vars:** `TRIPIT_ICAL_URL`, `RECLAIM_API_TOKEN`
 **Key optional groups:** Telegram (2 vars), Google OOO (3 vars), filtering (2 vars), tuning (1 var), AWS-only (2 vars, skip)
-**Tile:** `jbaruch/tripit-reclaim` with `sync-tripit` and `onboard-tripit-reclaim` skills
+**Tile:** `jbaruch/tripit-reclaim` with `sync-reclaim-timezones` and `onboard-tripit-reclaim` skills
 **Output format:** Human-readable text (not JSON) — will switch to JSON once issue #9 (JSON output flag) is implemented; skill currently parses by text pattern matching
 **No-changes signal:** `No timezone changes detected — skipping timezone sync.` + OOO stats `0 created, 0 deleted`
 **Overlap signal:** `⚠️  OVERLAPPING TRIPS:` block in stdout, one line per overlapping pair
 **Onboarding:** File-path primary, interactive fallback, never paste tokens in chat
 **Secrets:** NanoClaw env store now, Composio later
 **Tile location:** NanoClaw → `/workspace/project/tiles/tripit-reclaim/` (baked into container at build time); generic install → `tessl install jbaruch/tripit-reclaim`
-**Night maintenance:** `sync-tripit` will eventually be added to a `night-maintenance` skill (like `morning-brief` but nightly). Not designed yet.
+**Night maintenance:** `sync-reclaim-timezones` will eventually be added to a `night-maintenance` skill (like `morning-brief` but nightly). Not designed yet.
 
 ---
 
@@ -377,4 +377,4 @@ Based on `nanoclaw-core`'s `tile.json`, the manifest format is:
 - ✅ All design decisions made
 - ✅ All open questions resolved
 - ⏳ Blocked on: issue #9 (JSON output flag) — implement before writing final skill
-- Next: create tile files (`tile.json`, `sync-tripit` SKILL.md, `onboard` SKILL.md, rule file) once #9 is done
+- Next: create tile files (`tile.json`, `sync-reclaim-timezones` SKILL.md, `onboard` SKILL.md, rule file) once #9 is done

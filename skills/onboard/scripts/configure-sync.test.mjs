@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 const helper = fileURLToPath(new URL('configure-sync.mjs', import.meta.url));
-const runner = fileURLToPath(new URL('../../sync-tripit/scripts/run-sync.sh', import.meta.url));
+const runner = fileURLToPath(new URL('../../sync-reclaim-timezones/scripts/run-sync.sh', import.meta.url));
 const hidden = [
   'TRIPIT_ICAL_URL',
   'RECLAIM_API_TOKEN',

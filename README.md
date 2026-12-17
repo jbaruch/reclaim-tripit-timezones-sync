@@ -136,8 +136,11 @@ tessl install jbaruch/reclaim-tripit-sync
 ```
 
 The tile provides two skills:
-- **`sync-tripit`** — runs the sync with `--output=json`, interprets the result, and reports changes (or stays silent if nothing changed)
+- **`sync-reclaim-timezones`** — runs the sync with `--output=json`, interprets the result, and reports changes (or stays silent if nothing changed)
 - **`onboard-tripit-reclaim`** — guided credential setup with dry-run validation
+
+NanoClaw registers `sync-reclaim-timezones` on a daily cadence (`0 9 * * *`)
+using `claude-haiku-5-5` in groups that load the skill.
 
 The agent downloads and installs the sync tool on first use — no pre-configuration needed beyond setting your environment variables. Telegram and SNS notification variables are not needed when running as a tile; the agent handles reporting.
 
@@ -317,8 +320,8 @@ To refresh the snapshot, run `python3 scripts/update-airport-locations.py <commi
 ## Releasing a new version
 
 The plugin is versioned (see `CHANGELOG.md`). The version lives in
-`.tessl-plugin/plugin.json`. The agent install URL in
-`skills/sync-tripit/SKILL.md` points at a tagged tarball, so installs pull
+`.tessl-plugin/plugin.json`. The installer at
+`skills/sync-reclaim-timezones/scripts/install-sync.sh` points at a tagged tarball, so installs pull
 the exact version the plugin expects rather than whatever happens to be on
 `main`.
 
@@ -351,7 +354,7 @@ and add it under Settings → Secrets and variables → Actions.
 Every release is explicit — set the version, then push:
 
 ```bash
-# 1. Bump version + propagate the install URL to SKILL.md, eval criteria, research.md
+# 1. Bump the plugin version and update the installer, eval criteria, and research notes
 scripts/bump-version.sh 0.3.0
 
 # 2. Add an entry to CHANGELOG.md, commit, open a PR, merge
