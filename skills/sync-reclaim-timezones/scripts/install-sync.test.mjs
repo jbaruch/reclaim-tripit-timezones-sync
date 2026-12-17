@@ -52,7 +52,7 @@ function fixture(t) {
 set -euo pipefail
 if [ "\${FIXTURE_FAIL_DOWNLOAD:-0}" = 1 ]; then
   echo 'Fixture download failed; retry later.' >&2
-  exit 22
+  exit "\${FIXTURE_DOWNLOAD_STATUS:-22}"
 fi
 case "$2" in
   https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v${installedVersion}.tar.gz) ;;
@@ -141,22 +141,23 @@ exec '${process.execPath}' "$@"
       assert.equal(JSON.parse(run.stdout).status, existing ? 'present' : 'installed');
     });
   }
-  it('runs both declared plugin-mount commands from a consumer workspace', (t) => {
+  it('runs both scripts from the loaded skill directory with an unrelated working directory', (t) => {
     const f = fixture(t);
     const workspace = join(f.root, 'consumer');
-    const relative = '.tessl/plugins/jbaruch/reclaim-tripit-sync/skills/sync-tripit/scripts';
-    mkdirSync(join(workspace, relative), { recursive: true });
-    writeFileSync(join(workspace, relative, 'install-sync.sh'), readFileSync(installer));
-    writeFileSync(join(workspace, relative, 'run-sync.sh'), readFileSync(runner));
-    writeFileSync(join(workspace, relative, 'runtime-state.mjs'), readFileSync(runtimeState));
-    const installed = spawnSync('bash', [`${relative}/install-sync.sh`, f.destination], {
+    const scripts = join(f.root, 'loaded skills', 'tessl__sync-reclaim-timezones', 'scripts');
+    mkdirSync(workspace);
+    mkdirSync(scripts, { recursive: true });
+    writeFileSync(join(scripts, 'install-sync.sh'), readFileSync(installer));
+    writeFileSync(join(scripts, 'run-sync.sh'), readFileSync(runner));
+    writeFileSync(join(scripts, 'runtime-state.mjs'), readFileSync(runtimeState));
+    const installed = spawnSync('bash', [join(scripts, 'install-sync.sh'), f.destination], {
       cwd: workspace,
       env: f.env,
       encoding: 'utf8'
     });
     assert.equal(installed.status, 0, installed.stderr);
     assert.equal(JSON.parse(installed.stdout).status, 'installed');
-    const run = spawnSync('bash', [`${relative}/run-sync.sh`, f.destination], {
+    const run = spawnSync('bash', [join(scripts, 'run-sync.sh'), f.destination], {
       cwd: workspace,
       env: f.env,
       encoding: 'utf8'
@@ -366,17 +367,21 @@ syncBuiltinESMExports();\n`
     assert.match(incomplete.stderr, /Run install-sync.sh to repair/);
   });
 
-  for (const [failure, expected] of [
-    ['FIXTURE_FAIL_DOWNLOAD', 22],
-    ['FIXTURE_FAIL_NPM', 9]
+  for (const { failure, failureEnv } of [
+    { failure: 'a download failure with curl exit 22', failureEnv: { FIXTURE_FAIL_DOWNLOAD: '1' } },
+    {
+      failure: 'a download failure with curl exit 2',
+      failureEnv: { FIXTURE_FAIL_DOWNLOAD: '1', FIXTURE_DOWNLOAD_STATUS: '2' }
+    },
+    { failure: 'an npm install failure', failureEnv: { FIXTURE_FAIL_NPM: '1' } }
   ]) {
     it(`does not publish a ready entrypoint after ${failure}`, (t) => {
       const f = fixture(t);
       const run = spawnSync('bash', [installer, f.destination], {
-        env: { ...f.env, [failure]: '1' },
+        env: { ...f.env, ...failureEnv },
         encoding: 'utf8'
       });
-      assert.equal(run.status, expected, run.stderr);
+      assert.equal(run.status, 1, run.stderr);
       assert.equal(run.stdout, '');
       assert.match(run.stderr, /Fixture.*failed/);
       assert.equal(existsSync(join(f.destination, 'sync.mjs')), false);
@@ -424,7 +429,7 @@ function releaseFixture(t) {
   const paths = [
     'scripts',
     '.tessl-plugin',
-    'skills/sync-tripit/scripts',
+    'skills/sync-reclaim-timezones/scripts',
     'evals/sync-library-installation-and-execution'
   ];
   for (const name of paths) mkdirSync(join(root, name), { recursive: true });
@@ -435,7 +440,7 @@ function releaseFixture(t) {
     readFileSync(new URL('../../../scripts/bump-version.mjs', import.meta.url))
   );
   writeFileSync(join(root, '.tessl-plugin/plugin.json'), '{"name":"fixture/plugin","version":"0.3.4"}\n');
-  writeFileSync(join(root, 'skills/sync-tripit/scripts/install-sync.sh'), readFileSync(installer));
+  writeFileSync(join(root, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), readFileSync(installer));
   const url = 'https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.3.4.tar.gz';
   writeFileSync(join(root, 'evals/sync-library-installation-and-execution/criteria.json'), JSON.stringify({ url }));
   writeFileSync(join(root, 'research.md'), `Example version 0.3.0\n${url}\n`);
@@ -449,7 +454,7 @@ describe('release version synchronization', () => {
         const f = releaseFixture(t);
         const files = [
           '.tessl-plugin/plugin.json',
-          'skills/sync-tripit/scripts/install-sync.sh',
+          'skills/sync-reclaim-timezones/scripts/install-sync.sh',
           'evals/sync-library-installation-and-execution/criteria.json',
           'research.md'
         ];
@@ -483,7 +488,10 @@ const original=fs.${operation};fs.${operation}=function(path,...args){if(String(
 
   it('keeps recovery originals and an actionable journal when rollback is denied', (t) => {
     const f = releaseFixture(t);
-    const installerBefore = readFileSync(join(f.releaseRoot, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8');
+    const installerBefore = readFileSync(
+      join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'),
+      'utf8'
+    );
     const preload = join(f.root, 'rollback-failure.mjs');
     writeFileSync(
       preload,
@@ -505,17 +513,23 @@ const original=fs.renameSync;fs.renameSync=function(path,...args){if(['/next-1',
     const journal = JSON.parse(readFileSync(join(recovery, 'recovery.json'), 'utf8'));
     assert.equal(journal.schema_version, 1);
     assert.equal(journal.files.length, 4);
-    const beforeRetry = readFileSync(join(f.releaseRoot, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8');
+    const beforeRetry = readFileSync(
+      join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'),
+      'utf8'
+    );
     const retry = spawnSync('bash', [f.script, '4.5.6'], { env: process.env, encoding: 'utf8' });
     assert.equal(retry.status, 1);
     assert.equal(retry.stdout, '');
     assert.match(retry.stderr, /previous release update needs recovery.*before retrying/);
-    assert.equal(readFileSync(join(f.releaseRoot, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8'), beforeRetry);
+    assert.equal(
+      readFileSync(join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), 'utf8'),
+      beforeRetry
+    );
   });
 
   for (const file of [
     '.tessl-plugin/plugin.json',
-    'skills/sync-tripit/scripts/install-sync.sh',
+    'skills/sync-reclaim-timezones/scripts/install-sync.sh',
     'evals/sync-library-installation-and-execution/criteria.json',
     'research.md'
   ]) {
@@ -523,7 +537,10 @@ const original=fs.renameSync;fs.renameSync=function(path,...args){if(['/next-1',
       it(`reports actionable ${code} for ${file} without changing the source set`, (t) => {
         const f = releaseFixture(t);
         const manifestBefore = readFileSync(join(f.releaseRoot, '.tessl-plugin/plugin.json'), 'utf8');
-        const installerBefore = readFileSync(join(f.releaseRoot, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8');
+        const installerBefore = readFileSync(
+          join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'),
+          'utf8'
+        );
         const preload = join(f.root, 'read-failure.mjs');
         writeFileSync(
           preload,
@@ -542,7 +559,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
         assert.doesNotMatch(run.stderr, /private source fixture|at readSource/);
         assert.equal(readFileSync(join(f.releaseRoot, '.tessl-plugin/plugin.json'), 'utf8'), manifestBefore);
         assert.equal(
-          readFileSync(join(f.releaseRoot, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8'),
+          readFileSync(join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), 'utf8'),
           installerBefore
         );
       });
@@ -569,7 +586,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
     const f = releaseFixture(t);
     const files = [
       '.tessl-plugin/plugin.json',
-      'skills/sync-tripit/scripts/install-sync.sh',
+      'skills/sync-reclaim-timezones/scripts/install-sync.sh',
       'evals/sync-library-installation-and-execution/criteria.json',
       'research.md'
     ];
@@ -586,7 +603,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
   });
 
   for (const damaged of [
-    'skills/sync-tripit/scripts/install-sync.sh',
+    'skills/sync-reclaim-timezones/scripts/install-sync.sh',
     'evals/sync-library-installation-and-execution/criteria.json',
     'research.md',
     'duplicate installer pin'
@@ -595,7 +612,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
       const f = releaseFixture(t);
       const files = [
         '.tessl-plugin/plugin.json',
-        'skills/sync-tripit/scripts/install-sync.sh',
+        'skills/sync-reclaim-timezones/scripts/install-sync.sh',
         'evals/sync-library-installation-and-execution/criteria.json',
         'research.md'
       ];
@@ -639,7 +656,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
     assert.equal(JSON.parse(run.stdout).version, '4.5.6');
     assert.equal(JSON.parse(readFileSync(join(root, '.tessl-plugin/plugin.json'), 'utf8')).version, '4.5.6');
     assert.match(
-      readFileSync(join(root, 'skills/sync-tripit/scripts/install-sync.sh'), 'utf8'),
+      readFileSync(join(root, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), 'utf8'),
       /local version='4\.5\.6'/
     );
     assert.equal(

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6 — 2026-12-16
+
+- Rename the Reclaim timezone sync skill to `sync-reclaim-timezones` to avoid
+  colliding with NanoClaw's flight tracker, schedule it daily on Haiku, and
+  resolve both skills' scripts from their loaded skill directories.
+
 ## 0.4.5 — 2026-12-04
 
 - Read signed UTC offsets in flight times so those legs can set trip block

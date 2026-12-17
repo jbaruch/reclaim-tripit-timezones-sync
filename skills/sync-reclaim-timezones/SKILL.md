@@ -1,23 +1,26 @@
 ---
-name: sync-tripit
+name: sync-reclaim-timezones
 description: >
   Run the TripIt→Reclaim travel timezone sync and interpret its JSON output.
   Handles no-change silence, change summaries, overlap warnings, and errors.
   Use when the user asks to sync time zones, update Reclaim from TripIt,
   check travel schedule sync, or run the calendar timezone update.
+cadence: "0 9 * * *"
+agentModel: "claude-haiku-5-5"
 ---
 
 # Sync TripIt → Reclaim
 
 Process steps in order. Do not skip ahead.
 
+Resolve `SYNC_RECLAIM_TIMEZONES_ROOT` to the absolute directory containing this
+loaded `SKILL.md`. Substitute that path for the placeholder in each command and
+keep the quotes. If a script is missing, report its path and finish.
+
 ## Step 1 — Ensure the sync library is installed
 
-
-Run from the consumer workspace where Tessl installed this plugin:
-
 ```bash
-bash .tessl/plugins/jbaruch/reclaim-tripit-sync/skills/sync-tripit/scripts/install-sync.sh
+bash "${SYNC_RECLAIM_TIMEZONES_ROOT}/scripts/install-sync.sh"
 ```
 
 Optional input: one installation directory, default `$HOME/.tripit-reclaim`.
@@ -31,10 +34,8 @@ On exit 0, proceed immediately to Step 2.
 
 ## Step 2 — Run the sync
 
-From the same consumer workspace:
-
 ```bash
-bash .tessl/plugins/jbaruch/reclaim-tripit-sync/skills/sync-tripit/scripts/run-sync.sh
+bash "${SYNC_RECLAIM_TIMEZONES_ROOT}/scripts/run-sync.sh"
 ```
 
 Optional input: the same installation directory used in Step 1. The runner

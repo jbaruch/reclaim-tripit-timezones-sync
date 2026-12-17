@@ -119,7 +119,7 @@ export function main(argv = process.argv.slice(2), root = fileURLToPath(new URL(
     );
   }
   const manifestPath = '.tessl-plugin/plugin.json';
-  const installerPath = 'skills/sync-tripit/scripts/install-sync.sh';
+  const installerPath = 'skills/sync-reclaim-timezones/scripts/install-sync.sh';
   const archiveFiles = ['evals/sync-library-installation-and-execution/criteria.json', 'research.md'];
   let manifest;
   let manifestText;

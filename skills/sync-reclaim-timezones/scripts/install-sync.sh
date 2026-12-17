@@ -3,7 +3,9 @@
 # Usage: bash install-sync.sh [installation-directory]
 # Default directory: $HOME/.tripit-reclaim. Operator-owned .env is kept.
 # Stdout: one JSON object {status: installed|present, path, requestedVersion}.
-# Exit 0: ready; 2: bad arguments; other nonzero: download/extract/install failed.
+# Exit 0: ready; 2: bad arguments; 3: runtime-state verify or seal failed;
+# 4: installed runtime schema is newer (update the plugin);
+# other nonzero: download/extract/install failed.
 # Dependencies: bash, Node >=26.0.0; curl, tar, npm only for installation/repair.
 # No credentials are read or printed.
 set -euo pipefail
@@ -14,7 +16,7 @@ install_sync_main() (
     return 2
   fi
   local install_dir="${1:-$HOME/.tripit-reclaim}"
-  local version='0.4.5'
+  local version='0.4.6'
   if ! command -v node >/dev/null; then
     echo 'Install Node >=26.0.0 and retry install-sync.sh.' >&2
     return 1
@@ -65,13 +67,13 @@ install_sync_main() (
   }
   trap cleanup_install EXIT
   mkdir -p "$staging/runtime"
-  curl -fsSL "https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v${version}.tar.gz" -o "$staging/runtime.tar.gz"
-  tar xzf "$staging/runtime.tar.gz" --strip-components=1 -C "$staging/runtime"
+  curl -fsSL "https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v${version}.tar.gz" -o "$staging/runtime.tar.gz" || exit 1
+  tar xzf "$staging/runtime.tar.gz" --strip-components=1 -C "$staging/runtime" || exit 1
   if [[ ! -f "$staging/runtime/sync.mjs" || ! -f "$staging/runtime/package-lock.json" ]]; then
     echo 'Downloaded runtime is incomplete — retry the download or verify the published release.' >&2
     return 1
   fi
-  (cd "$staging/runtime" && npm ci --omit=dev >&2)
+  (cd "$staging/runtime" && npm ci --omit=dev >&2) || exit 1
   node "$script_dir/runtime-state.mjs" seal "$staging/runtime" "$version" >/dev/null
   # Publish sync.mjs last: an interrupted copy must not look like a ready install.
   mv "$staging/runtime/sync.mjs" "$staging/sync.mjs"
