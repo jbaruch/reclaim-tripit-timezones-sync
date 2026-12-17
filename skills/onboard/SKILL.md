@@ -27,8 +27,9 @@ The installer accepts one optional installation directory (default
 dependencies, reuses a verified installation, and preserves the existing `.env`.
 On exit 0, stdout contains one JSON object with `status` (`installed` or
 `present`), `path`, and `requestedVersion`. Proceed immediately to Step 2.
-Exit 2 indicates invalid arguments. Other nonzero exits indicate a setup or
-installation failure. On nonzero exit, report its diagnostic and finish here.
+Any nonzero exit means the installation did not complete (invalid arguments,
+or a download, setup or install failure). Report its stderr diagnostic and
+finish here.
 
 ## Step 2 — Configure credentials
 
