@@ -52,7 +52,7 @@ function fixture(t) {
 set -euo pipefail
 if [ "\${FIXTURE_FAIL_DOWNLOAD:-0}" = 1 ]; then
   echo 'Fixture download failed; retry later.' >&2
-  exit 22
+  exit "\${FIXTURE_DOWNLOAD_STATUS:-22}"
 fi
 case "$2" in
   https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v${installedVersion}.tar.gz) ;;
@@ -367,17 +367,21 @@ syncBuiltinESMExports();\n`
     assert.match(incomplete.stderr, /Run install-sync.sh to repair/);
   });
 
-  for (const [failure, expected] of [
-    ['FIXTURE_FAIL_DOWNLOAD', 22],
-    ['FIXTURE_FAIL_NPM', 9]
+  for (const { failure, failureEnv } of [
+    { failure: 'a download failure with curl exit 22', failureEnv: { FIXTURE_FAIL_DOWNLOAD: '1' } },
+    {
+      failure: 'a download failure with curl exit 2',
+      failureEnv: { FIXTURE_FAIL_DOWNLOAD: '1', FIXTURE_DOWNLOAD_STATUS: '2' }
+    },
+    { failure: 'an npm install failure', failureEnv: { FIXTURE_FAIL_NPM: '1' } }
   ]) {
     it(`does not publish a ready entrypoint after ${failure}`, (t) => {
       const f = fixture(t);
       const run = spawnSync('bash', [installer, f.destination], {
-        env: { ...f.env, [failure]: '1' },
+        env: { ...f.env, ...failureEnv },
         encoding: 'utf8'
       });
-      assert.equal(run.status, expected, run.stderr);
+      assert.equal(run.status, 1, run.stderr);
       assert.equal(run.stdout, '');
       assert.match(run.stderr, /Fixture.*failed/);
       assert.equal(existsSync(join(f.destination, 'sync.mjs')), false);
