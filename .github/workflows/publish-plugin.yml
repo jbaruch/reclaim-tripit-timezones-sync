@@ -1,5 +1,6 @@
 name: Publish plugin to Tessl and ACR
 
+# Set TESSL_TOKEN at https://github.com/jbaruch/reclaim-tripit-timezones-sync/settings/secrets/actions
 on:
   push:
     branches: [main]
@@ -44,9 +45,16 @@ jobs:
           set -euo pipefail
           previous=$(git show "$BEFORE:.tessl-plugin/plugin.json" | jq -er '.version')
           current=$(jq -er '.version' .tessl-plugin/plugin.json)
-          declared=$(grep '^version:' agent-plugin.yaml)
+          declared=$(grep '^version:' agent-plugin.yaml) || {
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo 'Check that agent-plugin.yaml exists and is readable.' >&2
+              exit "$status"
+            fi
+            declared=''
+          }
           if [ "$declared" != "version: $current" ]; then
-            echo 'Run scripts/bump-version.sh to align both plugin manifests.' >&2
+            echo 'Set one top-level version: X.Y.Z in agent-plugin.yaml and run scripts/bump-version.sh X.Y.Z to align both manifests.' >&2
             exit 1
           fi
           if [[ ! "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
