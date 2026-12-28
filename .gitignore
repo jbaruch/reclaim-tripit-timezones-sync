@@ -44,3 +44,7 @@ deploy.sh
 .vscode/skills/tessl__*
 .vscode/skills/.gitignore
 # === end Tessl-generated artifacts ===
+
+# Python test caches
+__pycache__/
+*.py[cod]

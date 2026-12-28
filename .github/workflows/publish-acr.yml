@@ -27,6 +27,8 @@ jobs:
           cache-dependency-path: .test-dependencies/acr/go.sum
       - name: Build pinned ACR publisher
         working-directory: .test-dependencies/acr
+        env:
+          GOWORK: "off"
         run: go build -o "$RUNNER_TEMP/acr" ./cmd/acr
       - name: Publish immutable ACR release
         env:
