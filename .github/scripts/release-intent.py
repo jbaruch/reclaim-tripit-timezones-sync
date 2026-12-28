@@ -67,26 +67,10 @@ def main() -> None:
     if current < before:
         raise SystemExit("Plugin release version must increase, not decrease")
     if current == before:
-        changes = subprocess.check_output(
-            [
-                "git",
-                "diff",
-                "--no-renames",
-                "--name-only",
-                "-z",
-                os.environ["BEFORE"],
-                source,
-                "--",
-            ]
-        )
-        if any(
-            path != b".github/pull_request_template.md"
-            for path in changes.split(b"\0")
-            if path
+        if subprocess.check_output(
+            ["git", "diff", "--name-only", os.environ["BEFORE"], source, "--"]
         ):
-            raise SystemExit(
-                "Bump both manifest versions for changes beyond the PR template"
-            )
+            raise SystemExit("Bump both manifest versions for a changed tree")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"version={version}", file=output)
         print(f"requested={str(current > before).lower()}", file=output)

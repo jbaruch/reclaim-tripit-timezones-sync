@@ -338,7 +338,7 @@ the exact version the plugin expects rather than whatever happens to be on
 
 Run `scripts/bump-version.sh` to change both plugin versions together. The
 workflow checks that the manifests agree and publishes on a version increase.
-Only a change confined to `.github/pull_request_template.md` may keep the current version. The PR check compares the proposed merge with its base.
+The PR check requires a version increase whenever the proposed merge changes the tree relative to its base.
 It uses [`tesslio/setup-tessl`][gha] to install the Tessl CLI, lints the plugin,
 and reviews changed skills at threshold 85 before tagging the source for the
 installer. ACR and Tessl then publish independently from that commit. Retry a

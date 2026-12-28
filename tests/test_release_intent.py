@@ -72,9 +72,7 @@ class ReleaseIntentTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.output.read_text(), "version=1.0.1\nrequested=true\n")
 
-    def test_unchanged_versions_skip_release(self):
-        (self.repo / ".github").mkdir()
-        (self.repo / ".github/pull_request_template.md").write_text("Checklist")
+    def test_empty_diff_skips_release(self):
         self.commit_files()
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -86,8 +84,9 @@ class ReleaseIntentTest(unittest.TestCase):
         self.assertIn(diagnostic, result.stderr)
         self.assertFalse(self.output.exists())
 
-    def test_ordinary_change_requires_bump(self):
-        (self.repo / "README.md").write_text("New instructions")
+    def test_template_change_requires_bump(self):
+        (self.repo / ".github").mkdir()
+        (self.repo / ".github/pull_request_template.md").write_text("Checklist")
         self.commit_files()
         self.assert_blocked("Bump both manifest versions")
 
