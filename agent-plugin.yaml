@@ -1,0 +1,14 @@
+schemaVersion: 1
+name: jbaruch/reclaim-tripit-timezones-sync
+version: 0.4.6
+description: Syncs TripIt travel itineraries to Reclaim.ai timezone segments and Google
+  Calendar OOO blocks.
+source:
+  repository: https://github.com/jbaruch/reclaim-tripit-timezones-sync
+  tesslIdentity: jbaruch/reclaim-tripit-sync
+artifacts:
+  skills:
+    - id: onboard
+      path: skills/onboard
+    - id: sync-reclaim-timezones
+      path: skills/sync-reclaim-timezones

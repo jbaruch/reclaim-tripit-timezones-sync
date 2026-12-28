@@ -328,20 +328,16 @@ the exact version the plugin expects rather than whatever happens to be on
 ### Automated flow
 
 `.github/workflows/publish-plugin.yml` runs on every push to `main` that
-touches the plugin content (`.tessl-plugin/**`, `rules/**`, `skills/**`,
+touches the plugin content (`agent-plugin.yaml`, `.tessl-plugin/**`, `rules/**`, `skills/**`,
 `evals/**`, `README.md`, `.tesslignore`). It uses [`tesslio/setup-tessl`][gha]
 to install the Tessl CLI, then runs plugin lint, the changed-skills review
 gate at threshold 85, and `tessl plugin publish`.
 
-The published version is always exactly what's in `.tessl-plugin/plugin.json`
-— unlike tiles, plugin publish does not auto-bump the patch number. So the
-version is whatever you set in the manifest.
-
-When a push changes the `plugin.json` version, the workflow creates and
-pushes the matching `vX.Y.Z` git tag BEFORE publishing, so the in-skill
-`curl ... archive/refs/tags/vX.Y.Z.tar.gz` URL resolves the moment the
-registry has the new version. Pushes that don't change the version are
-no-ops on the tagging side.
+Run `scripts/bump-version.sh` to change both plugin versions together. The
+workflow checks that the manifests agree and publishes on a version change.
+After review, it tags the source for the installer, publishes to Tessl, then
+publishes the ACR package from that same commit. Retry a failed ACR job alone
+to reuse the reviewed tag.
 
 [gha]: https://github.com/tesslio/setup-tessl
 
@@ -364,12 +360,13 @@ The publish-plugin workflow takes over from there: it pushes the
 `v0.3.0` tag at the merge commit and publishes the plugin to the
 registry. No manual tagging needed.
 
-### Two distribution channels
+### Distribution channels
 
 - The **GitHub tag** (`v0.3.0`) is what the in-skill install URL
   resolves to. The skill's
   `curl ... archive/refs/tags/v<version>.tar.gz` step downloads the
   runtime library (`sync.mjs`) at install time.
+- The **ACR release** supplies the skills for `acr install github:jbaruch/reclaim-tripit-timezones-sync`.
 - The **Tessl registry** is what `tessl install jbaruch/reclaim-tripit-sync`
   resolves to. It carries the plugin bundle (rules + skills + manifest).
 
