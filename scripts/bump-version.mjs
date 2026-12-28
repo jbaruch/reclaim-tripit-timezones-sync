@@ -154,6 +154,14 @@ export function main(argv = process.argv.slice(2), root = fileURLToPath(new URL(
     }
     changes.set(file, text.replace(archivePattern, `archive/refs/tags/v${version}.tar.gz`));
   }
+  const acrPath = 'agent-plugin.yaml';
+  const acr = readSource(root, acrPath);
+  const versionField = /^version: \d+\.\d+\.\d+$/gm;
+  if ([...acr.matchAll(versionField)].length !== 1) {
+    throw new VersionSourceError(`Restore one top-level version in ${acrPath}, then retry the release bump.`);
+  }
+  originals.set(acrPath, acr);
+  changes.set(acrPath, acr.replace(versionField, `version: ${version}`));
   manifest.version = version;
   changes.set(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   replaceSourceSet(root, changes, originals);
