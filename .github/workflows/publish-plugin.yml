@@ -4,14 +4,6 @@ name: Publish plugin to Tessl and ACR
 on:
   push:
     branches: [main]
-    paths:
-      - '.tessl-plugin/**'
-      - 'agent-plugin.yaml'
-      - 'rules/**'
-      - 'skills/**'
-      - 'evals/**'
-      - 'README.md'
-      - '.tesslignore'
 
 # Serialize publishes on main: a closely-following push could otherwise race
 # (both runs querying the same registry version, both publishing the same
@@ -25,6 +17,7 @@ permissions:
 
 jobs:
   release:
+    if: github.event.created == false && github.event.deleted == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,40 +30,14 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Test release intent
+        run: python3 -m unittest discover -s tests -p test_release_intent.py
       - name: Check the explicit release against the previous version
         id: version
         env:
           BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          previous=$(git show "$BEFORE:.tessl-plugin/plugin.json" | jq -er '.version')
-          current=$(jq -er '.version' .tessl-plugin/plugin.json)
-          declared=$(grep '^version:' agent-plugin.yaml) || {
-            status=$?
-            if [ "$status" -ne 1 ]; then
-              echo 'Check that agent-plugin.yaml exists and is readable.' >&2
-              exit "$status"
-            fi
-            declared=''
-          }
-          if [ "$declared" != "version: $current" ]; then
-            echo 'Set one top-level version: X.Y.Z in agent-plugin.yaml and run scripts/bump-version.sh X.Y.Z to align both manifests.' >&2
-            exit 1
-          fi
-          if [[ ! "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo 'Run scripts/bump-version.sh with a complete release version.' >&2
-            exit 1
-          fi
-          if ! printf '%s\n' "$previous" "$current" | sort -V -C; then
-            echo 'The release version must increase.' >&2
-            exit 1
-          fi
-          echo "version=$current" >> "$GITHUB_OUTPUT"
-          requested=false
-          if [ "$current" != "$previous" ]; then
-            requested=true
-          fi
-          echo "requested=$requested" >> "$GITHUB_OUTPUT"
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: python3 .github/scripts/release-intent.py
 
   review-and-tag:
     needs: release
@@ -94,7 +61,7 @@ jobs:
         run: tessl plugin lint
 
       - name: Review skills before publication
-        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772
+        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772 # main
         with:
           threshold: '85'
 
@@ -141,7 +108,7 @@ jobs:
         # Publishes the version pinned in .tessl-plugin/plugin.json. Plugins
         # do not auto-bump the patch number, so the published version always
         # equals plugin.json — which is why the tag step above is exact.
-        uses: jbaruch/coding-policy/.github/actions/smart-publish@62c957816d936a2bb97707d5cf457ded2418ebeb
+        uses: jbaruch/coding-policy/.github/actions/smart-publish@62c957816d936a2bb97707d5cf457ded2418ebeb # main
         with:
           mode: as-is
 
@@ -159,9 +126,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jbaruch/agentic-context-registry
-          # ACR v0.13.1. Review monthly and after ACR release-contract changes;
+          # ACR v0.22.0. Review monthly and after ACR release-contract changes;
           # renew together with the Coding Policy publisher.
-          ref: 6fb89b35f6a7a1e75eea42632e3bee7cc6b88e2c
+          ref: af24b8f911362621aa00851937dfc63ae9bfe370
           path: .test-dependencies/acr
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -174,7 +141,7 @@ jobs:
       - name: Publish immutable ACR release
         env:
           GH_TOKEN: ${{ github.token }}
-        uses: jbaruch/coding-policy/.github/actions/publish-acr@d7b68b83de166e46198bdea1a522420f83a462f7 # main
+        uses: jbaruch/coding-policy/.github/actions/publish-acr@a3783acd47ab07fd63ca6df3a5e740bd7195a769 # main
         with:
           source-commit: ${{ github.sha }}
           bin-directory: ${{ runner.temp }}

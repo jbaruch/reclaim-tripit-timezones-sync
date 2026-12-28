@@ -2,7 +2,7 @@
 
 ## 0.4.7 — 2026-12-28
 
-- Publish the plugin to both Tessl and ACR using the same reviewed source as the pinned installer archive.
+- ci(publish): publish explicit plugin releases to Tessl and ACR (#80)
 
 ## 0.4.6 — 2026-12-16
 

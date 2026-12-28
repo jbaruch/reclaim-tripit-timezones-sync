@@ -334,12 +334,11 @@ the exact version the plugin expects rather than whatever happens to be on
 
 ### Automated flow
 
-`.github/workflows/publish-plugin.yml` runs on every push to `main` that
-touches the plugin content (`agent-plugin.yaml`, `.tessl-plugin/**`, `rules/**`, `skills/**`,
-`evals/**`, `README.md`, `.tesslignore`).
+`.github/workflows/publish-plugin.yml` runs on pushes to `main`.
 
 Run `scripts/bump-version.sh` to change both plugin versions together. The
 workflow checks that the manifests agree and publishes on a version increase.
+Only a change confined to `.github/pull_request_template.md` may keep the current version. The PR check compares the proposed merge with its base.
 It uses [`tesslio/setup-tessl`][gha] to install the Tessl CLI, lints the plugin,
 and reviews changed skills at threshold 85 before tagging the source for the
 installer. ACR and Tessl then publish independently from that commit. Retry a
