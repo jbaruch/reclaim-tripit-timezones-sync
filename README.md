@@ -127,22 +127,29 @@ docker load < tripit-reclaim-sync.tar.gz
 
 For a serverless deployment that runs as a scheduled ECS Fargate task (~$0.01/month), see [AWS_DEPLOYMENT.md](https://github.com/jbaruch/reclaim-tripit-timezones-sync/blob/main/AWS_DEPLOYMENT.md).
 
-### Run as an AI agent tile
+### Run as an AI agent plugin
 
-Install the [Tessl](https://tessl.io) tile to let any AI agent run the sync on your behalf:
+Install the plugin from ACR to let your agent run the sync:
+
+```bash
+acr install github:jbaruch/reclaim-tripit-timezones-sync
+```
+
+If ACR is unavailable, ask your operator to enable it. In the meantime,
+use [Tessl](https://tessl.io) as a legacy fallback:
 
 ```bash
 tessl install jbaruch/reclaim-tripit-sync
 ```
 
-The tile provides two skills:
+The plugin provides two skills:
 - **`sync-reclaim-timezones`** — runs the sync with `--output=json`, interprets the result, and reports changes (or stays silent if nothing changed)
 - **`onboard-tripit-reclaim`** — guided credential setup with dry-run validation
 
 NanoClaw registers `sync-reclaim-timezones` on a daily cadence (`0 9 * * *`)
 using `claude-haiku-5-5` in groups that load the skill.
 
-The agent downloads and installs the sync tool on first use — no pre-configuration needed beyond setting your environment variables. Telegram and SNS notification variables are not needed when running as a tile; the agent handles reporting.
+The agent downloads and installs the sync tool on first use — no pre-configuration needed beyond setting your environment variables. Telegram and SNS notification variables are not needed when running as a plugin; the agent handles reporting.
 
 ## OOO calendar blocks (optional)
 
@@ -319,29 +326,23 @@ To refresh the snapshot, run `python3 scripts/update-airport-locations.py <commi
 
 ## Releasing a new version
 
-The plugin is versioned (see `CHANGELOG.md`). The version lives in
-`.tessl-plugin/plugin.json`. The installer at
+The ACR manifest (`agent-plugin.yaml`) and the Tessl manifest
+(`.tessl-plugin/plugin.json`) must declare the same version. The installer at
 `skills/sync-reclaim-timezones/scripts/install-sync.sh` points at a tagged tarball, so installs pull
 the exact version the plugin expects rather than whatever happens to be on
 `main`.
 
 ### Automated flow
 
-`.github/workflows/publish-plugin.yml` runs on every push to `main` that
-touches the plugin content (`.tessl-plugin/**`, `rules/**`, `skills/**`,
-`evals/**`, `README.md`, `.tesslignore`). It uses [`tesslio/setup-tessl`][gha]
-to install the Tessl CLI, then runs plugin lint, the changed-skills review
-gate at threshold 85, and `tessl plugin publish`.
+`.github/workflows/publish-plugin.yml` runs on pushes to `main`.
 
-The published version is always exactly what's in `.tessl-plugin/plugin.json`
-— unlike tiles, plugin publish does not auto-bump the patch number. So the
-version is whatever you set in the manifest.
-
-When a push changes the `plugin.json` version, the workflow creates and
-pushes the matching `vX.Y.Z` git tag BEFORE publishing, so the in-skill
-`curl ... archive/refs/tags/vX.Y.Z.tar.gz` URL resolves the moment the
-registry has the new version. Pushes that don't change the version are
-no-ops on the tagging side.
+Run `scripts/bump-version.sh` to change both plugin versions together. The
+workflow checks that the manifests agree and publishes on a version increase.
+The PR check requires a version increase whenever the proposed merge changes the tree relative to its base.
+It uses [`tesslio/setup-tessl`][gha] to install the Tessl CLI, lints the plugin,
+and reviews changed skills at threshold 85 before tagging the source for the
+installer. ACR and Tessl then publish independently from that commit. Retry a
+failed publisher from the original workflow run to reuse the reviewed tag.
 
 [gha]: https://github.com/tesslio/setup-tessl
 
@@ -360,19 +361,15 @@ scripts/bump-version.sh 0.3.0
 # 2. Add an entry to CHANGELOG.md, commit, open a PR, merge
 ```
 
-The publish-plugin workflow takes over from there: it pushes the
-`v0.3.0` tag at the merge commit and publishes the plugin to the
-registry. No manual tagging needed.
+The workflow tags the merge commit as `v0.3.0` and publishes to both registries.
 
-### Two distribution channels
+### Distribution channels
 
 - The **GitHub tag** (`v0.3.0`) is what the in-skill install URL
   resolves to. The skill's
   `curl ... archive/refs/tags/v<version>.tar.gz` step downloads the
   runtime library (`sync.mjs`) at install time.
-- The **Tessl registry** is what `tessl install jbaruch/reclaim-tripit-sync`
-  resolves to. It carries the plugin bundle (rules + skills + manifest).
+- The **ACR release** supplies the skills for `acr install github:jbaruch/reclaim-tripit-timezones-sync`.
+- The **Tessl registry** supplies the legacy fallback for agents without ACR.
 
-Already-installed agent plugins continue to work on whatever version they
-were pinned to; only fresh installs and `tessl update` pick up the new
-version.
+Existing installations keep their pinned version until you update them.

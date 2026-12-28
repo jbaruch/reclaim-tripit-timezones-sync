@@ -44,3 +44,10 @@ deploy.sh
 .vscode/skills/tessl__*
 .vscode/skills/.gitignore
 # === end Tessl-generated artifacts ===
+
+# Pinned ACR publisher checkout must leave the release tree clean.
+/.test-dependencies/acr/
+
+# Python test caches
+__pycache__/
+*.py[cod]
