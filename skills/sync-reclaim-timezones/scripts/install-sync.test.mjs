@@ -440,6 +440,7 @@ function releaseFixture(t) {
     readFileSync(new URL('../../../scripts/bump-version.mjs', import.meta.url))
   );
   writeFileSync(join(root, '.tessl-plugin/plugin.json'), '{"name":"fixture/plugin","version":"0.3.4"}\n');
+  writeFileSync(join(root, 'agent-plugin.yaml'), 'schemaVersion: 1\nversion: 0.3.4\n');
   writeFileSync(join(root, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), readFileSync(installer));
   const url = 'https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.3.4.tar.gz';
   writeFileSync(join(root, 'evals/sync-library-installation-and-execution/criteria.json'), JSON.stringify({ url }));
@@ -453,6 +454,7 @@ describe('release version synchronization', () => {
       it(`preserves every release source on ${phase} ${code}`, (t) => {
         const f = releaseFixture(t);
         const files = [
+          'agent-plugin.yaml',
           '.tessl-plugin/plugin.json',
           'skills/sync-reclaim-timezones/scripts/install-sync.sh',
           'evals/sync-library-installation-and-execution/criteria.json',
@@ -512,7 +514,7 @@ const original=fs.renameSync;fs.renameSync=function(path,...args){if(['/next-1',
     assert.equal(readFileSync(join(recovery, 'original-0'), 'utf8'), installerBefore);
     const journal = JSON.parse(readFileSync(join(recovery, 'recovery.json'), 'utf8'));
     assert.equal(journal.schema_version, 1);
-    assert.equal(journal.files.length, 4);
+    assert.equal(journal.files.length, 5);
     const beforeRetry = readFileSync(
       join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'),
       'utf8'
@@ -528,6 +530,7 @@ const original=fs.renameSync;fs.renameSync=function(path,...args){if(['/next-1',
   });
 
   for (const file of [
+    'agent-plugin.yaml',
     '.tessl-plugin/plugin.json',
     'skills/sync-reclaim-timezones/scripts/install-sync.sh',
     'evals/sync-library-installation-and-execution/criteria.json',
@@ -586,6 +589,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
     const f = releaseFixture(t);
     const files = [
       '.tessl-plugin/plugin.json',
+      'agent-plugin.yaml',
       'skills/sync-reclaim-timezones/scripts/install-sync.sh',
       'evals/sync-library-installation-and-execution/criteria.json',
       'research.md'
@@ -603,6 +607,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
   });
 
   for (const damaged of [
+    'agent-plugin.yaml',
     'skills/sync-reclaim-timezones/scripts/install-sync.sh',
     'evals/sync-library-installation-and-execution/criteria.json',
     'research.md',
@@ -611,13 +616,14 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
     it(`fails without changing any source when ${damaged} has no unique expected pattern`, (t) => {
       const f = releaseFixture(t);
       const files = [
+        'agent-plugin.yaml',
         '.tessl-plugin/plugin.json',
         'skills/sync-reclaim-timezones/scripts/install-sync.sh',
         'evals/sync-library-installation-and-execution/criteria.json',
         'research.md'
       ];
       if (damaged === 'duplicate installer pin') {
-        const file = join(f.releaseRoot, files[1]);
+        const file = join(f.releaseRoot, 'skills/sync-reclaim-timezones/scripts/install-sync.sh');
         writeFileSync(file, readFileSync(file, 'utf8') + "\nlocal version='0.3.4'\n");
       } else {
         writeFileSync(join(f.releaseRoot, damaged), 'Expected release pattern removed\n');
@@ -655,6 +661,7 @@ const original=fs.readFileSync;fs.readFileSync=function(path,...args){if(String(
     assert.equal(run.status, 0, run.stderr);
     assert.equal(JSON.parse(run.stdout).version, '4.5.6');
     assert.equal(JSON.parse(readFileSync(join(root, '.tessl-plugin/plugin.json'), 'utf8')).version, '4.5.6');
+    assert.equal(readFileSync(join(root, 'agent-plugin.yaml'), 'utf8'), 'schemaVersion: 1\nversion: 4.5.6\n');
     assert.match(
       readFileSync(join(root, 'skills/sync-reclaim-timezones/scripts/install-sync.sh'), 'utf8'),
       /local version='4\.5\.6'/
