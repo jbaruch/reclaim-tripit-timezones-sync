@@ -20,8 +20,7 @@ concurrency:
   queue: max
 
 permissions:
-  contents: write   # push the vX.Y.Z tag
-  id-token: write   # tessl CLI OIDC auth
+  contents: read
 
 jobs:
   release:
@@ -30,10 +29,12 @@ jobs:
       contents: read
     outputs:
       requested: ${{ steps.version.outputs.requested }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Check the explicit release against the previous version
         id: version
@@ -48,31 +49,33 @@ jobs:
             echo 'Run scripts/bump-version.sh to align both plugin manifests.' >&2
             exit 1
           fi
+          if [[ ! "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Run scripts/bump-version.sh with a complete release version.' >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$previous" "$current" | sort -V -C; then
+            echo 'The release version must increase.' >&2
+            exit 1
+          fi
+          echo "version=$current" >> "$GITHUB_OUTPUT"
           requested=false
           if [ "$current" != "$previous" ]; then
             requested=true
           fi
           echo "requested=$requested" >> "$GITHUB_OUTPUT"
 
-  publish:
+  review-and-tag:
     needs: release
     if: needs.release.outputs.requested == 'true'
+    permissions:
+      contents: write
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Read the explicit plugin version
-        id: vchange
-        run: |
-          LOCAL_VERSION=$(jq -er '.version' .tessl-plugin/plugin.json)
-          if [[ ! "$LOCAL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo 'Repair plugin.json with a complete release version before publishing.' >&2
-            exit 1
-          fi
-          echo "version=$LOCAL_VERSION" >> "$GITHUB_OUTPUT"
+          ref: ${{ github.sha }}
 
       - name: Install Tessl CLI
         uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
@@ -90,8 +93,9 @@ jobs:
       - name: Ensure the reviewed source archive exists
         # Review completes before any immutable artifact. A failed earlier
         # review may have left this explicit version without its tag.
+        env:
+          TAG: v${{ needs.release.outputs.version }}
         run: |
-          TAG="v${{ steps.vchange.outputs.version }}"
           SOURCE=$(git rev-parse HEAD)
           EXISTING=$(git ls-remote --tags origin "refs/tags/${TAG}")
           if [ -n "$EXISTING" ]; then
@@ -108,6 +112,23 @@ jobs:
             echo "Created $TAG at the reviewed source"
           fi
 
+  publish:
+    needs: review-and-tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Tessl CLI
+        uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
+        with:
+          token: ${{ secrets.TESSL_TOKEN }}
+
       - name: Publish plugin to Tessl registry
         # Publishes the version pinned in .tessl-plugin/plugin.json. Plugins
         # do not auto-bump the patch number, so the published version always
@@ -118,7 +139,7 @@ jobs:
 
   # Reuse the exact commit tagged by the installer archive step.
   acr:
-    needs: publish
+    needs: review-and-tag
     runs-on: ubuntu-latest
     permissions:
       contents: write

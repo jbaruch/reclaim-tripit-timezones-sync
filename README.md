@@ -334,10 +334,10 @@ to install the Tessl CLI, then runs plugin lint, the changed-skills review
 gate at threshold 85, and `tessl plugin publish`.
 
 Run `scripts/bump-version.sh` to change both plugin versions together. The
-workflow checks that the manifests agree and publishes on a version change.
-After review, it tags the source for the installer, publishes to Tessl, then
-publishes the ACR package from that same commit. Retry a failed ACR job alone
-to reuse the reviewed tag.
+workflow checks that the manifests agree and publishes on a version increase.
+After review, it tags the source for the installer. Tessl and ACR then publish
+independently from that commit. Retry a failed publisher from the original
+workflow run to reuse the reviewed tag.
 
 [gha]: https://github.com/tesslio/setup-tessl
 
