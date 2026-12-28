@@ -63,6 +63,7 @@ class ReleaseIntentTest(unittest.TestCase):
         result = self.gate()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Tessl and ACR manifest versions must match", result.stderr)
+        self.assertIn("bash scripts/bump-version.sh X.Y.Z", result.stderr)
         self.assertFalse(self.output.exists())
 
     def test_matching_bump_requests_release(self):

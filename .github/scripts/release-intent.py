@@ -57,7 +57,11 @@ def main() -> None:
     source = os.environ["SOURCE_COMMIT"]
     version = tessl_version(source)
     if acr_version(source) != version:
-        raise SystemExit("Tessl and ACR manifest versions must match")
+        raise SystemExit(
+            "Tessl and ACR manifest versions must match. "
+            "Run bash scripts/bump-version.sh X.Y.Z with the intended release version, "
+            "then commit the updated files."
+        )
     before = tuple(map(int, tessl_version(os.environ["BEFORE"]).split(".")))
     current = tuple(map(int, version.split(".")))
     if current < before:
