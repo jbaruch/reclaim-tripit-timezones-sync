@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7 — 2026-12-28
+
+- ci(publish): publish explicit plugin releases to Tessl and ACR (#80)
+
 ## 0.4.6 — 2026-12-16
 
 - Rename the Reclaim timezone sync skill to `sync-reclaim-timezones` to avoid

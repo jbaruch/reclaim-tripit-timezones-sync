@@ -1,45 +1,57 @@
-name: Publish plugin to Tessl registry
+name: Publish plugin to Tessl and ACR
 
+# Set TESSL_TOKEN at https://github.com/jbaruch/reclaim-tripit-timezones-sync/settings/secrets/actions
 on:
   push:
     branches: [main]
-    paths:
-      - '.tessl-plugin/**'
-      - 'rules/**'
-      - 'skills/**'
-      - 'evals/**'
-      - 'README.md'
-      - '.tesslignore'
 
 # Serialize publishes on main: a closely-following push could otherwise race
 # (both runs querying the same registry version, both publishing the same
 # version). Queue subsequent runs instead of cancelling so no push is lost.
 concurrency:
   group: publish-plugin-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 permissions:
-  contents: write   # push the vX.Y.Z tag
-  id-token: write   # tessl CLI OIDC auth
+  contents: read
 
 jobs:
-  publish:
+  release:
+    if: github.event.created == false && github.event.deleted == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      requested: ${{ steps.version.outputs.requested }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test release intent
+        # Run serially because worker startup would take longer than these six sub-second tests.
+        run: python3 -m unittest discover -s tests -p test_release_intent.py
+      - name: Check the explicit release against the previous version
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: python3 .github/scripts/release-intent.py
+
+  review-and-tag:
+    needs: release
+    if: needs.release.outputs.requested == 'true'
+    permissions:
+      contents: write
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Read the explicit plugin version
-        id: vchange
-        run: |
-          LOCAL_VERSION=$(jq -er '.version' .tessl-plugin/plugin.json)
-          if [[ ! "$LOCAL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo 'Repair plugin.json with a complete release version before publishing.' >&2
-            exit 1
-          fi
-          echo "version=$LOCAL_VERSION" >> "$GITHUB_OUTPUT"
+          ref: ${{ github.sha }}
 
       - name: Install Tessl CLI
         uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
@@ -50,15 +62,16 @@ jobs:
         run: tessl plugin lint
 
       - name: Review skills before publication
-        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772
+        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772 # main
         with:
           threshold: '85'
 
       - name: Ensure the reviewed source archive exists
         # Review completes before any immutable artifact. A failed earlier
         # review may have left this explicit version without its tag.
+        env:
+          TAG: v${{ needs.release.outputs.version }}
         run: |
-          TAG="v${{ steps.vchange.outputs.version }}"
           SOURCE=$(git rev-parse HEAD)
           EXISTING=$(git ls-remote --tags origin "refs/tags/${TAG}")
           if [ -n "$EXISTING" ]; then
@@ -75,10 +88,33 @@ jobs:
             echo "Created $TAG at the reviewed source"
           fi
 
+  publish:
+    needs: review-and-tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Tessl CLI
+        uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
+        with:
+          token: ${{ secrets.TESSL_TOKEN }}
+
       - name: Publish plugin to Tessl registry
         # Publishes the version pinned in .tessl-plugin/plugin.json. Plugins
         # do not auto-bump the patch number, so the published version always
         # equals plugin.json — which is why the tag step above is exact.
-        uses: jbaruch/coding-policy/.github/actions/smart-publish@62c957816d936a2bb97707d5cf457ded2418ebeb
+        uses: jbaruch/coding-policy/.github/actions/smart-publish@62c957816d936a2bb97707d5cf457ded2418ebeb # main
         with:
           mode: as-is
+
+  acr:
+    needs: review-and-tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-acr.yml
