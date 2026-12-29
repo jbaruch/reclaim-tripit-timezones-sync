@@ -2,8 +2,7 @@ name: Runtime tests
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -23,8 +22,6 @@ jobs:
           BEFORE: HEAD^1
           SOURCE_COMMIT: HEAD
         run: python3 .github/scripts/release-intent.py
-      # Run serially because worker startup would take longer than these six sub-second tests.
-      - run: python3 -m unittest discover -s tests -p test_release_intent.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26.14.0'
@@ -48,4 +45,11 @@ jobs:
           version: ${{ env.SHELLCHECK_VERSION }}
           scandir: ./skills/sync-reclaim-timezones/scripts
           check_together: 'true'
-      - run: npm test
+      - name: Node tests
+        run: npm run test:node -- --test-concurrency=${{ github.event.repository.private && 2 || 4 }}
+      - name: Install Python test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/reclaim-test"
+          "$RUNNER_TEMP/reclaim-test/bin/pip" install -r requirements-dev.txt
+      - name: Airport snapshot and release tests
+        run: '"$RUNNER_TEMP/reclaim-test/bin/python" -m pytest -n ${{ github.event.repository.private && 2 || 4 }} scripts tests'

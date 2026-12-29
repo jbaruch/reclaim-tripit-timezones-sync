@@ -16,7 +16,13 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   release:
+    needs: tests
     if: github.event.created == false && github.event.deleted == false
     runs-on: ubuntu-latest
     permissions:
@@ -30,9 +36,6 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Test release intent
-        # Run serially because worker startup would take longer than these six sub-second tests.
-        run: python3 -m unittest discover -s tests -p test_release_intent.py
       - name: Check the explicit release against the previous version
         id: version
         env:

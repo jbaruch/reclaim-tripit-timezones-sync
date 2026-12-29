@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.10 — 2026-12-29
+
+- test(ci): audit runtime tests and parallelize both Python suites
+
 ## 0.4.9 — 2026-12-29
 
 - Report sync failures and out-of-office changes even when timezone changes are empty.
