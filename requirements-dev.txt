@@ -1,0 +1,10 @@
+# Python test dependencies for the Ubuntu CI runner.
+pytest==9.2.0
+pytest-xdist==3.9.0
+
+# Transitive requirements of pytest and pytest-xdist.
+execnet==2.1.2
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.1
