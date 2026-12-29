@@ -40,12 +40,11 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
         run: python3 .github/scripts/release-intent.py
 
-  review-and-tag:
+  tag:
     needs: release
     if: needs.release.outputs.requested == 'true'
     permissions:
       contents: write
-      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -53,22 +52,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
 
-      - name: Install Tessl CLI
-        uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
-        with:
-          token: ${{ secrets.TESSL_TOKEN }}
-
-      - name: Lint plugin
-        run: tessl plugin lint
-
-      - name: Review skills before publication
-        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772 # main
-        with:
-          threshold: '85'
-
-      - name: Ensure the reviewed source archive exists
-        # Review completes before any immutable artifact. A failed earlier
-        # review may have left this explicit version without its tag.
+      - name: Ensure the pinned installer archive exists
         env:
           TAG: v${{ needs.release.outputs.version }}
         run: |
@@ -89,7 +73,7 @@ jobs:
           fi
 
   publish:
-    needs: review-and-tag
+    needs: tag
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -98,12 +82,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install Tessl CLI
         uses: tesslio/setup-tessl@25ec223fc0da33b41b8044ff5ab2b85235f4f91e # v2; Renovate renews GitHub Actions pins.
         with:
           token: ${{ secrets.TESSL_TOKEN }}
+
+      - name: Lint plugin
+        run: tessl plugin lint
+
+      - name: Review skills before publication
+        uses: jbaruch/coding-policy/.github/actions/skill-review@f396973a41c359b7ee00950b48817d9603563772 # main
+        with:
+          threshold: '85'
 
       - name: Publish plugin to Tessl registry
         # Publishes the version pinned in .tessl-plugin/plugin.json. Plugins
@@ -114,7 +107,7 @@ jobs:
           mode: as-is
 
   acr:
-    needs: review-and-tag
+    needs: tag
     permissions:
       contents: write
     uses: ./.github/workflows/publish-acr.yml

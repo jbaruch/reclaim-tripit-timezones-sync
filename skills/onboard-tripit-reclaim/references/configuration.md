@@ -1,6 +1,6 @@
 # Configuration contract
 
-`skills/onboard/scripts/configure-sync.mjs` owns discovery, validation, private
+`skills/onboard-tripit-reclaim/scripts/configure-sync.mjs` owns discovery, validation, private
 storage and verification. It reads dotenv as data and emits schema-1 JSON.
 `configure` accepts an optional source-file path and installation directory;
 `verify` accepts an optional installation directory. The default is
