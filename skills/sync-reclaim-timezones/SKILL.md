@@ -98,7 +98,7 @@ override applies, so a home→home override is redundant. If `homeTimezone` is
 didn't report a usable default), so redundant home overrides may still appear.
 
 **Report errors:**
-- Explain each failure once and include the recovery step from stderr. Omit stack frames and sensitive values. If no diagnostic is available, give the failing exit code.
+- Explain each failure from `errors` or stderr once. Include the recovery step from either source. Omit stack frames and sensitive values. Give the nonzero exit code only when both sources lack a diagnostic.
 - For a network or timeout failure, retry once before reporting.
 
 Finish here.
