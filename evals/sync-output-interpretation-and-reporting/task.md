@@ -13,6 +13,7 @@ The following files are provided as inputs. Extract them before beginning.
 =============== FILE: sync-output.json ===============
 {
   "mode": "sync",
+  "shouldReport": true,
   "noChanges": false,
   "timezoneChanges": [
     { "action": "create", "timezone": "America/Chicago", "from": "2026-04-07", "to": "2026-04-11" },

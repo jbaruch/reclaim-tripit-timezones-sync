@@ -55,11 +55,13 @@ Check the exit code first. If it is nonzero and stdout is not one JSON object,
 report the captured stderr diagnostic and finish here without inferring changes.
 If stderr is empty, report the failed exit status and request repair of the sync runtime.
 On exit 0, malformed stdout is an error: report it and finish here without inferring changes.
-For valid JSON, retain any stderr diagnostic for the error report in Step 4.
+If `shouldReport` is missing or isn't a boolean, request a runtime upgrade and
+finish here. Keep stderr for the failure summary in Step 4.
 
 ```json
 {
   "mode": "sync",
+  "shouldReport": true,
   "noChanges": false,
   "homeTimezone": "America/Chicago",
   "timezoneChanges": [
@@ -79,10 +81,10 @@ For valid JSON, retain any stderr diagnostic for the error report in Step 4.
 
 Proceed immediately to Step 4.
 
-## Step 4 — Decide what to report
+## Step 4 — Report the result
 
-**Silent (send nothing):**
-- `noChanges` is `true` AND `errors` is empty AND `conflicts` is empty
+Follow `shouldReport` from `sync.mjs` (`finish`). On `false`, finish silently.
+On `true`, send one concise report in the owner’s language. Lead with what needs attention.
 
 **Report changes:**
 - `noChanges` is `false` → summarize `timezoneChanges` (group creates, mention deletes)
@@ -96,11 +98,10 @@ override applies, so a home→home override is redundant. If `homeTimezone` is
 didn't report a usable default), so redundant home overrides may still appear.
 
 **Report errors:**
-- `errors` is non-empty OR exit code is nonzero → report the error messages
-- If the error is a network/timeout failure, retry once before reporting
+- Explain each failure from `errors` or stderr once. Include the recovery step from either source. Omit stack frames and sensitive values. Give the nonzero exit code only when both sources lack a diagnostic.
+- For a network or timeout failure, retry once before reporting.
 
-After applying the reporting rule, finish here. On the silent branch, finish
-without sending a message.
+Finish here.
 
 ## Environment variables
 

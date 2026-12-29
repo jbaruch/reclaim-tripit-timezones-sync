@@ -1,6 +1,6 @@
 schemaVersion: 1
 name: jbaruch/reclaim-tripit-timezones-sync
-version: 0.4.8
+version: 0.4.9
 description: Syncs TripIt travel itineraries to Reclaim.ai timezone segments and Google
   Calendar OOO blocks.
 source:

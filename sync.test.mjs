@@ -311,6 +311,7 @@ describe('CLI orchestration outcomes', () => {
       0
     );
     assert.equal(f.read().noChanges, false);
+    assert.equal(f.read().shouldReport, true);
     assert.deepEqual(f.read().ooo, {
       created: 0,
       deleted: 0,
@@ -351,12 +352,29 @@ describe('CLI orchestration outcomes', () => {
       const log = console.log;
       delete process.env[missing];
       assert.equal(await main(['sync', '--output=json'], f.dependencies), 1);
+      assert.equal(f.read().shouldReport, true);
       assert.deepEqual(f.read().errors, [`Missing ${missing} environment variable`]);
       assert.match(f.errors.join('\n'), new RegExp(missing));
       assert.equal(console.log, log);
       assert.equal(f.dependencies.fetchIcalEvents.mock.callCount(), 0);
     });
   }
+
+  it('reports overlapping trips even without calendar writes', async (t) => {
+    const f = fixture(t);
+    const events = tripFeed([
+      { summary: 'Conference', start: '2024-06-08', end: '2024-06-11', geo: '48.8566;2.3522' },
+      { summary: 'Client visit', start: '2024-06-09', end: '2024-06-10', geo: '40.7128;-74.0060' }
+    ]);
+    assert.equal(
+      await main(['dry-run', '--output=json'], { ...f.dependencies, fetchIcalEvents: async () => events }),
+      0
+    );
+    const result = f.read();
+    assert.equal(result.noChanges, true);
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(result.shouldReport, true);
+  });
 
   it('reports a no-change sync without writes or notifications', async (t) => {
     const f = fixture(t);
@@ -366,6 +384,7 @@ describe('CLI orchestration outcomes', () => {
     assert.deepEqual(f.read(), {
       mode: 'sync',
       noChanges: true,
+      shouldReport: false,
       homeTimezone: 'America/Chicago',
       timezoneChanges: [],
       segments: [],
@@ -514,6 +533,7 @@ describe('CLI orchestration outcomes', () => {
         }),
         1
       );
+      assert.equal(f.read().shouldReport, true);
       assert.deepEqual(f.read().errors, ['Fixture provider unavailable']);
       assert.match(f.errors.join('\n'), /FATAL ERROR: Fixture provider unavailable/);
       assert.equal(console.log, log);
@@ -1073,6 +1093,7 @@ describe('CLI orchestration outcomes', () => {
     assert.equal(f.dependencies.createOooEvent.mock.callCount(), 0);
     assert.equal(f.dependencies.deleteOooEvent.mock.callCount(), 0);
     const result = f.read();
+    assert.equal(result.shouldReport, true);
     assert.deepEqual(result.errors, ['Dedicated Google Calendar is not connected in Reclaim; connect it and retry.']);
     assert.equal(f.output.join('\n').includes(privateCalendarId), false);
     assert.equal(f.errors.join('\n').includes(privateCalendarId), false);

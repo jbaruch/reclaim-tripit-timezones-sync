@@ -16,7 +16,7 @@ install_sync_main() (
     return 2
   fi
   local install_dir="${1:-$HOME/.tripit-reclaim}"
-  local version='0.4.8'
+  local version='0.4.9'
   if ! command -v node >/dev/null; then
     echo 'Install Node >=26.0.0 and retry install-sync.sh.' >&2
     return 1
