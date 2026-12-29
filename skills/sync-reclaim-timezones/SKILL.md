@@ -82,7 +82,7 @@ Proceed immediately to Step 4.
 ## Step 4 — Decide what to report
 
 **Silent (send nothing):**
-- `noChanges` is `true` AND `errors` is empty AND `conflicts` is empty
+- Finish silently only when the exit code is zero, `noChanges` is true, `errors` and `conflicts` are empty, and `ooo` shows no changes (null or all change counts zero).
 
 **Report changes:**
 - `noChanges` is `false` → summarize `timezoneChanges` (group creates, mention deletes)
@@ -96,7 +96,7 @@ override applies, so a home→home override is redundant. If `homeTimezone` is
 didn't report a usable default), so redundant home overrides may still appear.
 
 **Report errors:**
-- `errors` is non-empty OR exit code is nonzero → report the error messages
+- `errors` is non-empty OR exit code is nonzero → report the error messages and any captured stderr diagnostic. If neither supplies a message, report the failing exit code.
 - If the error is a network/timeout failure, retry once before reporting
 
 After applying the reporting rule, finish here. On the silent branch, finish

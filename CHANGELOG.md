@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.9 — 2026-12-29
+
+- Report sync failures and out-of-office changes even when timezone changes are empty.
+
 ## 0.4.8 — 2026-12-29
 
 - Publish ACR independently of Tessl skill review. Install the onboarding skill under its callable name, `onboard-tripit-reclaim`.
