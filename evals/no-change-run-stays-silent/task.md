@@ -13,6 +13,7 @@ The following files are provided as inputs. Extract them before beginning.
 =============== FILE: run-1-output.json ===============
 {
   "mode": "sync",
+  "shouldReport": false,
   "noChanges": true,
   "timezoneChanges": [],
   "segments": [
@@ -27,6 +28,7 @@ The following files are provided as inputs. Extract them before beginning.
 =============== FILE: run-2-output.json ===============
 {
   "mode": "sync",
+  "shouldReport": false,
   "noChanges": true,
   "timezoneChanges": [],
   "segments": [

@@ -129,29 +129,37 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       errors: []
     };
 
+    function finish(status) {
+      if (jsonOutput) {
+        // noChanges covers both timezone writes and OOO updates.
+        const shouldReport =
+          status !== 0 || !result.noChanges || result.errors.length > 0 || result.conflicts.length > 0;
+        _log(JSON.stringify({ ...result, shouldReport }));
+      }
+      return status;
+    }
+
     const TRIPIT_ICAL_URL = process.env.TRIPIT_ICAL_URL;
     const RECLAIM_API_TOKEN = process.env.RECLAIM_API_TOKEN;
 
     if (!TRIPIT_ICAL_URL) {
       if (jsonOutput) {
         result.errors.push('Missing TRIPIT_ICAL_URL environment variable');
-        _log(JSON.stringify(result));
       }
       _error(
         'Missing TRIPIT_ICAL_URL environment variable; configure the TripIt feed through OneCLI or the local .env file, then retry.'
       );
-      return 1;
+      return finish(1);
     }
 
     if (!RECLAIM_API_TOKEN) {
       if (jsonOutput) {
         result.errors.push('Missing RECLAIM_API_TOKEN environment variable');
-        _log(JSON.stringify(result));
       }
       _error(
         'Missing RECLAIM_API_TOKEN environment variable; configure the Reclaim connection through OneCLI or the local .env file, then retry.'
       );
-      return 1;
+      return finish(1);
     }
 
     // Google Calendar credentials (all optional — OOO feature skips if missing)
@@ -307,8 +315,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           console.log(`\n  OOO blocks: skipped (${oooSkipReason(googleCreds)})`);
         }
 
-        if (jsonOutput) _log(JSON.stringify(result));
-        return 0;
+        return finish(0);
       }
 
       // Step 4: Sync to Reclaim
@@ -414,7 +421,6 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
 
       console.log('\nSync complete!');
-      if (jsonOutput) _log(JSON.stringify(result));
       // outer-boundary-process-contract: run-sync.sh and the sync-reclaim-timezones skill
       // treat a nonzero exit or invalid JSON stdout as a failed run. Emit JSON
       // errors, stderr and status 1 here; propagation would omit the JSON failure record.
@@ -422,14 +428,13 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       const fatalMsg = err instanceof Error ? err.message : String(err);
       if (jsonOutput) {
         result.errors.push(fatalMsg);
-        _log(JSON.stringify(result));
       }
       _error(`\nFATAL ERROR: ${fatalMsg}`);
       if (err instanceof Error && err.stack) _error(err.stack);
-      return 1;
+      return finish(1);
     }
 
-    return 0;
+    return finish(0);
   } finally {
     console.log = _log;
   }
