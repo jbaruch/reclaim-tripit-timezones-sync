@@ -50,7 +50,7 @@ Read `references/configuration.md` under the resolved `ONBOARD_ROOT` for setup
 inputs and output contracts. Its repo-relative path is
 
 ```text
-skills/onboard/references/configuration.md
+skills/onboard-tripit-reclaim/references/configuration.md
 ```
 
 Keep optional features optional. Under OneCLI, use its Calendar connection; do not request local Google OAuth values. After a requested change, rerun Step 2. Otherwise proceed immediately to Step 4.

@@ -339,14 +339,12 @@ the exact version the plugin expects rather than whatever happens to be on
 Run `scripts/bump-version.sh` to change both plugin versions together. The
 workflow checks that the manifests agree and publishes on a version increase.
 The PR check requires a version increase whenever the proposed merge changes the tree relative to its base.
-It uses [`tesslio/setup-tessl`][gha] to install the Tessl CLI, lints the plugin,
-and reviews changed skills at threshold 85 before tagging the source for the
-installer. ACR and Tessl then publish independently from that commit. Retry a
-failed publisher from the original workflow run to reuse the reviewed tag.
+The workflow creates or verifies the installer's immutable tag at the merge
+commit. ACR and Tessl then publish independently from that commit. The Tessl
+job lints the plugin and reviews changed skills at threshold 85 before upload.
+Retry a failed job from the original run to reuse the same tag and source.
 
-[gha]: https://github.com/tesslio/setup-tessl
-
-The workflow needs a `TESSL_TOKEN` repo secret. Create one with
+Only the Tessl job needs a `TESSL_TOKEN` repo secret. Create one with
 `tessl api-key create --workspace <ws> --name "ci-publish" --role publisher`
 and add it under Settings → Secrets and variables → Actions.
 

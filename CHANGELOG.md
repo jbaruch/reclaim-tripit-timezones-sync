@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.8 — 2026-12-29
+
+- Publish ACR independently of Tessl skill review. Install the onboarding skill under its callable name, `onboard-tripit-reclaim`.
+
 ## 0.4.7 — 2026-12-28
 
 - ci(publish): publish explicit plugin releases to Tessl and ACR (#80)

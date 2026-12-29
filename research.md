@@ -80,7 +80,7 @@ The skill checks for the library and downloads it on first use — no pre-baking
 ```bash
 if [ ! -f /opt/tripit-reclaim/sync.mjs ]; then
   mkdir -p /opt/tripit-reclaim
-  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.4.7.tar.gz \
+  curl -sL https://github.com/jbaruch/reclaim-tripit-timezones-sync/archive/refs/tags/v0.4.8.tar.gz \
     | tar xz --strip-components=1 -C /opt/tripit-reclaim
   cd /opt/tripit-reclaim && npm ci --omit=dev
 fi
@@ -225,7 +225,7 @@ tessl install jbaruch/tripit-reclaim
   tile.json                        # Tile manifest: name, env var declarations, skills
   skills/
     sync-reclaim-timezones/SKILL.md           # sync-reclaim-timezones skill definition
-    onboard/SKILL.md               # Onboarding skill definition
+    onboard-tripit-reclaim/SKILL.md               # Onboarding skill definition
   rules/
     tripit-reclaim.md              # Always-on rule: never implement sync logic yourself
 ```
@@ -330,7 +330,7 @@ Based on `nanoclaw-core`'s `tile.json`, the manifest format is:
       "path": "skills/sync-reclaim-timezones/SKILL.md"
     },
     "onboard-tripit-reclaim": {
-      "path": "skills/onboard/SKILL.md"
+      "path": "skills/onboard-tripit-reclaim/SKILL.md"
     }
   }
 }
