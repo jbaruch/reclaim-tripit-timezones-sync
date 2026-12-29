@@ -31,6 +31,7 @@ AWS_DEPLOYMENT.md
 .github/
 /scripts/
 /tests/
+/requirements-dev.txt
 .claude/
 
 # Runtime installer fixtures run in CI, not in the installed skill.
