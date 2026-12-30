@@ -142,9 +142,14 @@ use [Tessl](https://tessl.io) as a legacy fallback:
 tessl install jbaruch/reclaim-tripit-sync
 ```
 
-The plugin provides two skills:
-- **`sync-reclaim-timezones`** — runs the sync with `--output=json`, interprets the result, and reports changes (or stays silent if nothing changed)
-- **`onboard-tripit-reclaim`** — guided credential setup with dry-run validation
+| Rule | Behavior |
+| --- | --- |
+| `tripit-reclaim` | Directs agents to run the sync through the provided skill and follow its reporting instructions. |
+
+| Skill | Purpose |
+| --- | --- |
+| `sync-reclaim-timezones` | Runs the sync and reports changes, conflicts or errors when `shouldReport` is true. |
+| `onboard-tripit-reclaim` | Guides credential setup and validates it with a dry run. |
 
 NanoClaw registers `sync-reclaim-timezones` on a daily cadence (`0 9 * * *`)
 using `claude-haiku-5-5` in groups that load the skill.
